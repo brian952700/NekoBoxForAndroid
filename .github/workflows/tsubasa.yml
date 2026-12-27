@@ -29,6 +29,7 @@ jobs:
           git apply --whitespace=error tsubasa.patch
           git apply --whitespace=error android114.patch
           git apply --whitespace=error liquid.patch
+          git apply --whitespace=error flow.patch
           bash yamabiko.sh
       - name: Identify native sources
         id: native
@@ -155,7 +156,20 @@ jobs:
               root=check(page)
               assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
           tap(next(n for n in root.iter('node') if n.get('content-desc')=='Switch light / dark mode'))
-          check('Theme')
+          root=check('Theme')
+          def hit(root,label):
+              tap(next(n for n in root.iter('node') if label.lower() in [n.get('text','').lower(),n.get('content-desc','').lower()]))
+          for label in ['Group','Tools','Logs','About']:
+              hit(root,'All tools')
+              drawer=tree()
+              print('Drawer', [n.get('text') for n in drawer.iter('node') if n.get('text')],flush=True)
+              hit(drawer,label)
+              root=check(label)
+              if label=='Tools':
+                  hit(root,'Backup')
+                  root=check('Backup')
+              hit(root,'Home')
+              root=check('Home')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
