@@ -21,6 +21,7 @@ jobs:
         run: |
           git apply --whitespace=error tsubasa.patch
           git apply --whitespace=error android114.patch
+          git apply --whitespace=error liquid.patch
           bash yamabiko.sh
       - name: Identify native sources
         id: native
@@ -50,9 +51,63 @@ jobs:
             apk=$(find app/build/outputs/apk -name "*$abi*.apk" -print -quit)
             unzip -Z1 "$apk" | grep -Fx "lib/$abi/libyamabiko.so"
             "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
-            cp "$apk" "dist/NekoBox-Tsubasa-$abi.apk"
+            cp "$apk" "dist/NekoBox-Liquid-Tsubasa-$abi.apk"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: NekoBox-Tsubasa
+          name: NekoBox-Liquid-Tsubasa
           path: dist/*.apk
+
+      - name: Verify UI on an ephemeral Android emulator
+        timeout-minutes: 12
+        run: |
+          set -e
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/sdk.log
+          echo no | avdmanager create avd --name liquid --package "system-images;android-35;google_apis;x86_64"
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm; fi
+          emulator -avd liquid -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 >/tmp/emu.log 2>&1 &
+          trap 'adb logcat -b crash -d || true; adb emu kill || true; tail -20 /tmp/emu.log' EXIT
+          timeout 270 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done'
+          adb shell wm size 1080x2280
+          adb shell wm density 420
+          adb shell input keyevent 82
+          adb install -g dist/NekoBox-Liquid-Tsubasa-x86_64.apk
+          adb shell am start -W -n moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity
+          mkdir screens
+          python3 - <<'PY'
+          import subprocess as sp, time, re, xml.etree.ElementTree as ET
+          def adb(*a): return sp.check_output(['adb',*a])
+          def tree():
+              time.sleep(2)
+              adb('shell','uiautomator','dump','/sdcard/screen.xml')
+              return ET.fromstring(adb('exec-out','cat','/sdcard/screen.xml'))
+          def tap(n):
+              x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
+              adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
+          def check(label):
+              root=tree()
+              for _ in range(3):
+                  ok=next((n for n in root.iter('node') if n.get('resource-id')=='android:id/button1'),None)
+                  if ok is None: break
+                  tap(ok)
+                  root=tree()
+              open('screens/'+label+'.png','wb').write(adb('exec-out','screencap','-p'))
+              texts=[n.get('text') or n.get('content-desc') for n in root.iter('node')]
+              print(label, [t for t in texts if t][:22],flush=True)
+              assert 'Nodes' in texts and 'Home' in texts, texts
+              return root
+          root=check('Home')
+          for page in ['Nodes','Routes','Settings','Home']:
+              tap(next(n for n in root.iter('node') if n.get('text')==page))
+              root=check(page)
+              assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
+          tap(next(n for n in root.iter('node') if n.get('content-desc')=='Switch light / dark mode'))
+          check('Theme')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Liquid-screens
+          path: screens/*.png
+          if-no-files-found: ignore
