@@ -1,0 +1,1280 @@
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt
+index e8440bf..478d19d 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupSettingsActivity.kt
+@@ -315,6 +315,7 @@ class GroupSettingsActivity(
+         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+             super.onViewCreated(view, savedInstanceState)
+ 
++            io.nekohasekai.sagernet.ui.styleLiquidPreferences(listView)
+             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
+         }
+ 
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
+new file mode 100644
+index 0000000..5a2a20d
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
+@@ -0,0 +1,312 @@
++package io.nekohasekai.sagernet.ui
++
++import android.content.Context
++import android.graphics.Typeface
++import android.os.Build
++import android.os.Bundle
++import android.text.TextUtils
++import android.text.format.Formatter
++import android.view.*
++import android.widget.*
++import androidx.appcompat.widget.Toolbar
++import androidx.core.content.ContextCompat
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.lifecycle.lifecycleScope
++import androidx.recyclerview.widget.RecyclerView
++import io.nekohasekai.sagernet.R
++import io.nekohasekai.sagernet.SagerNet
++import io.nekohasekai.sagernet.bg.BaseService
++import io.nekohasekai.sagernet.database.*
++import io.nekohasekai.sagernet.utils.Theme
++import kotlinx.coroutines.*
++import kotlin.math.roundToInt
++
++private fun Context.dp(n:Int) = (n * resources.displayMetrics.density).roundToInt()
++private fun Context.tint(id:Int) = ContextCompat.getColor(this,id)
++private fun Context.label(value:CharSequence, size:Int, ink:Int=R.color.liquid_ink, bold:Boolean=false) =
++    TextView(this).apply {
++        text=value
++        textSize=size.toFloat()
++        setTextColor(context.tint(ink))
++        if(bold) typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
++        gravity=Gravity.CENTER
++        maxLines=1
++        ellipsize=TextUtils.TruncateAt.END
++    }
++private fun View.action(block:()->Unit) {
++    isFocusable=true
++    setOnClickListener {
++        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
++        block()
++    }
++}
++private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=0f, gap:Int=0) {
++    addView(v,LinearLayout.LayoutParams(width,height,weight).apply { topMargin=context.dp(gap) })
++}
++
++internal fun styleLiquidPreferences(list:RecyclerView) {
++    val d=list.context.dp(10)
++    val surface=ContextCompat.getDrawable(list.context,R.drawable.liquid_panel) ?: return
++    list.clipToPadding=false
++    list.setPadding(d,d,d,list.paddingBottom+d)
++    list.addItemDecoration(object:RecyclerView.ItemDecoration(){
++        override fun getItemOffsets(rect:android.graphics.Rect,v:View,parent:RecyclerView,state:RecyclerView.State) {
++            rect.set(0,0,0,d/2)
++        }
++        override fun onDraw(c:android.graphics.Canvas,parent:RecyclerView,state:RecyclerView.State){
++            for(i in 0 until parent.childCount){
++                val child=parent.getChildAt(i)
++                surface.setBounds(child.left,child.top,child.right,child.bottom)
++                surface.draw(c)
++            }
++        }
++    })
++}
++
++internal fun MainActivity.installDock() {
++    val tabs=listOf(R.id.nav_liquid to R.string.liquid_home, R.id.nav_configuration to R.string.liquid_nodes,
++        R.id.nav_route to R.string.liquid_rules, R.id.nav_settings to R.string.settings)
++    for((page,title) in tabs) {
++        val tab=label(getString(title),12,bold=true)
++        tab.tag=page
++        tab.minimumHeight=dp(52)
++        tab.compoundDrawablePadding=dp(3)
++        tab.action { if(!tab.isSelected) displayFragmentWithId(page) }
++        binding.liquidDock.cell(tab,0,-2,1f)
++    }
++    if(Build.VERSION.SDK_INT>=35) {
++        ViewCompat.setOnApplyWindowInsetsListener(binding.liquidShell) { shell,insets ->
++            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
++            shell.setPadding(bars.left,0,bars.right,bars.bottom)
++            insets
++        }
++    }
++}
++
++internal fun MainActivity.updateLiquidControls(page:Int) {
++    for(i in 0 until binding.liquidDock.childCount) {
++        val v=binding.liquidDock.getChildAt(i) as TextView
++        val id=v.tag as Int
++        v.isSelected=id==page
++        val ink=tint(if(v.isSelected) R.color.liquid_accent else R.color.liquid_muted)
++        v.setTextColor(ink)
++        v.setBackgroundResource(if(v.isSelected) R.drawable.liquid_active else android.R.color.transparent)
++        val icon=navigation.menu.findItem(id)?.icon?.constantState?.newDrawable(resources)?.mutate()
++        icon?.setTint(ink)
++        icon?.setBounds(0,0,dp(21),dp(21))
++        v.setCompoundDrawables(null,icon,null,null)
++    }
++    navigation.setCheckedItem(page)
++    val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
++    binding.stats.allowShow=visible
++    binding.stats.visibility=if(visible) View.VISIBLE else View.GONE
++    if(visible){
++        binding.fab.show()
++        binding.stats.changeState(DataStore.serviceState)
++    }else{
++        binding.fab.hide()
++        binding.fabProgress.hide()
++    }
++}
++
++class LiquidHome : ToolbarFragment() {
++    private val host get()=requireActivity() as MainActivity
++    private lateinit var orb:TideButton
++    private lateinit var status:TextView
++    private lateinit var profile:TextView
++    private lateinit var down:TextView
++    private lateinit var up:TextView
++    private lateinit var ping:TextView
++    private lateinit var nodes:LinearLayout
++    private lateinit var sort:TextView
++    private var selected:ProxyEntity?=null
++    private var rows:List<ProxyEntity> = emptyList()
++    private var sorted=false
++    private var load:Job?=null
++    private var test:Job?=null
++    private var loading=true
++    private var switching=false
++    private fun manage(){host.displayFragmentWithId(R.id.nav_configuration)}
++
++    override fun onCreateView(inflater:LayoutInflater, container:ViewGroup?, savedInstanceState:Bundle?):View {
++        val ctx=requireContext()
++        sorted=savedInstanceState?.getBoolean("sort") ?: false
++        val root=LinearLayout(ctx).apply {orientation=LinearLayout.VERTICAL}
++        val bar=Toolbar(ctx).apply {
++            id=R.id.toolbar
++            title="NekoBox"
++            setTitleTextColor(ctx.tint(R.color.liquid_ink))
++            addView(ctx.label(if(Theme.usingNightMode()) "☼" else "☾",26).apply {
++                contentDescription=getString(R.string.liquid_night)
++                setBackgroundResource(R.drawable.liquid_panel)
++                action {
++                    val mode=if(Theme.usingNightMode()) 2 else 1
++                    DataStore.nightTheme=mode
++                    Theme.currentNightMode=mode
++                    Theme.applyNightTheme()
++                }
++            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
++        }
++        root.cell(bar,-1,ctx.dp(62))
++        if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
++            v.setPadding(0,insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top,0,0)
++            insets
++        }
++        val scroll=ScrollView(ctx).apply {isVerticalScrollBarEnabled=false}
++        root.cell(scroll,-1,0,1f)
++        val body=LinearLayout(ctx).apply {
++            orientation=LinearLayout.VERTICAL
++            gravity=Gravity.CENTER_HORIZONTAL
++            setPadding(ctx.dp(18),ctx.dp(6),ctx.dp(18),ctx.dp(18))
++        }
++        scroll.addView(body,FrameLayout.LayoutParams(ctx.dp((resources.configuration.screenWidthDp-4).coerceIn(220,590)),-2,Gravity.CENTER_HORIZONTAL))
++        orb=TideButton(ctx).apply {action {
++            if(!DataStore.serviceState.canStop && selected==null) { if(!loading) manage() }
++            else if(host.binding.fab.isEnabled) host.binding.fab.performClick()
++        }}
++        val size=ctx.dp((resources.configuration.screenHeightDp/4).coerceIn(144,225))
++        body.cell(orb,size,size)
++        status=ctx.label("",23,bold=true).apply {accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE}
++        body.cell(status,gap=5)
++        profile=ctx.label("",14,R.color.liquid_muted).apply { action {manage()} }
++        body.cell(profile,-1,ctx.dp(44))
++        val metrics=LinearLayout(ctx).apply {
++            gravity=Gravity.CENTER
++            setBackgroundResource(R.drawable.liquid_panel)
++            setPadding(0,ctx.dp(14),0,ctx.dp(14))
++            tooltipForMetrics(this)
++            action { checkPing() }
++        }
++        fun metric(name:String):TextView {
++            val col=LinearLayout(ctx).apply { orientation=LinearLayout.VERTICAL }
++            col.cell(ctx.label(name,12,R.color.liquid_muted))
++            val number=ctx.label("—",16,bold=true)
++            col.cell(number,gap=6)
++            metrics.cell(col,0,-2,1f)
++            return number
++        }
++        down=metric("↓ "+getString(R.string.liquid_down))
++        up=metric("↑ "+getString(R.string.liquid_up))
++        ping=metric(getString(R.string.liquid_ping))
++        body.cell(metrics,gap=5)
++        val top=LinearLayout(ctx).apply {gravity=Gravity.CENTER_VERTICAL}
++        top.cell(ctx.label(getString(R.string.liquid_current),17,bold=true).apply { gravity=Gravity.START or Gravity.CENTER_VERTICAL },0,-2,1f)
++        sort=ctx.label("",13,R.color.liquid_accent,true).apply {
++            action { sorted=!sorted; drawNodes() }
++        }
++        top.cell(sort,-2,ctx.dp(48))
++        body.cell(top,gap=11)
++        nodes=LinearLayout(ctx).apply {orientation=LinearLayout.VERTICAL}
++        body.cell(nodes)
++        body.cell(ctx.label(getString(R.string.liquid_all)+"  ›",14,R.color.liquid_accent,true).apply {action {manage()}},-1,ctx.dp(50),gap=4)
++        return root
++    }
++
++    override fun onViewCreated(view:View,savedInstanceState:Bundle?){
++        super.onViewCreated(view,savedInstanceState)
++        toolbar.navigationIcon=toolbar.navigationIcon?.mutate()?.apply {setTint(requireContext().tint(R.color.liquid_ink))}
++        toolbar.navigationContentDescription=getString(R.string.liquid_more)
++        renderState(DataStore.serviceState)
++    }
++    override fun onResume(){ super.onResume(); refresh() }
++    override fun onSaveInstanceState(outState:Bundle){outState.putBoolean("sort",sorted);super.onSaveInstanceState(outState)}
++    fun refresh(){
++        if(view==null)return
++        load?.cancel()
++        load=viewLifecycleOwner.lifecycleScope.launch {
++            val snapshot=withContext(Dispatchers.IO){
++                val dao=SagerDatabase.proxyDao
++                val active=dao.getById(DataStore.selectedProxy)
++                active to dao.getByGroup(DataStore.selectedGroup)
++            }
++            loading=false
++            if(selected?.id!=snapshot.first?.id){test?.cancel();ping.text="—"}
++            selected=snapshot.first
++            rows=snapshot.second
++            profile.text=selected?.displayName() ?: getString(R.string.liquid_empty)
++            ping.text=latency(selected)
++            drawNodes()
++        }
++    }
++    private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
++    private fun drawNodes(){
++        val ctx=requireContext()
++        sort.text=getString(if(sorted)R.string.liquid_reset else R.string.liquid_sort)+"  ⇅"
++        nodes.removeAllViews()
++        val ordered=if(sorted)rows.sortedBy { if(it.ping>0) it.ping else Int.MAX_VALUE } else rows
++        val first=ordered.take(5).toMutableList()
++        if(!sorted) ordered.firstOrNull { it.id==selected?.id }?.let { active->
++            first.removeAll {it.id==active.id}
++            first.add(0,active)
++        }
++        if(first.isEmpty())nodes.cell(ctx.label("＋  "+getString(R.string.liquid_empty),15,R.color.liquid_accent).apply{
++            setBackgroundResource(R.drawable.liquid_panel)
++            action {manage()}
++        },-1,ctx.dp(72))
++        for(n in first.take(5)){
++            val active=n.id==selected?.id
++            val row=LinearLayout(ctx).apply {
++                gravity=Gravity.CENTER_VERTICAL
++                setPadding(ctx.dp(16),ctx.dp(13),ctx.dp(16),ctx.dp(13))
++                setBackgroundResource(if(active) R.drawable.liquid_active else R.drawable.liquid_panel)
++                isSelected=active
++                action { if(active)checkPing() else choose(n) }
++            }
++            val info=LinearLayout(ctx).apply {orientation=LinearLayout.VERTICAL}
++            info.cell(ctx.label(n.displayName(),16,bold=true).apply {gravity=Gravity.START})
++            info.cell(ctx.label(n.displayType(),12,R.color.liquid_muted).apply {gravity=Gravity.START},gap=3)
++            row.cell(info,0,-2,1f)
++            row.cell(ctx.label((if(active)"✓   " else "")+latency(n),14,if(active)R.color.liquid_accent else R.color.liquid_muted),-2)
++            nodes.cell(row,gap=8)
++        }
++    }
++    private fun choose(n:ProxyEntity){
++        if(switching)return
++        switching=true
++        viewLifecycleOwner.lifecycleScope.launch {
++            try{
++                withContext(Dispatchers.IO){
++                    if(SagerDatabase.proxyDao.getById(n.id)==null)return@withContext
++                    val old=DataStore.selectedProxy
++                    if(old==n.id)return@withContext
++                    DataStore.selectedProxy=n.id
++                    ProfileManager.postUpdate(old)
++                    if(DataStore.serviceState.canStop)SagerNet.reloadService()
++                }
++                refresh()
++            }finally{switching=false}
++        }
++    }
++    private fun tooltipForMetrics(metrics:View) { androidx.appcompat.widget.TooltipCompat.setTooltipText(metrics, getString(R.string.liquid_test)) }
++    private fun checkPing(){
++        if(!DataStore.serviceState.connected || test?.isActive==true)return
++        val owner=host
++        test=viewLifecycleOwner.lifecycleScope.launch {
++            ping.setText(R.string.liquid_checking)
++            try {
++                val ms=withContext(Dispatchers.IO){owner.urlTest()}
++                ping.text="$ms ms"
++            }catch(e:CancellationException){throw e}
++            catch(e:Exception){ping.setText(R.string.liquid_failed)}
++        }
++    }
++    fun renderState(s:BaseService.State){
++        if(view==null)return
++        orb.state(s)
++        orb.contentDescription=getString(if(s.canStop)R.string.liquid_stop else R.string.liquid_connect)
++        status.setText(when(s){
++            BaseService.State.Connected->R.string.liquid_online
++            BaseService.State.Connecting->R.string.connecting
++            BaseService.State.Stopping->R.string.stopping
++            else->R.string.not_connected
++        })
++        if(!s.connected){test?.cancel();down.text="—";up.text="—";ping.text=latency(selected)}
++    }
++    fun rates(tx:Long,rx:Long){
++        if(view==null || !DataStore.serviceState.connected)return
++        val ctx=requireContext()
++        down.text=getString(R.string.speed,Formatter.formatShortFileSize(ctx,rx))
++        up.text=getString(R.string.speed,Formatter.formatShortFileSize(ctx,tx))
++    }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+index a60012e..a54a941 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+@@ -58,6 +58,14 @@ class MainActivity : ThemedActivity(),
+     lateinit var binding: LayoutMainBinding
+     lateinit var navigation: NavigationView
+ 
++    private var liquidPage = R.id.nav_liquid
++    private val dashboard get() = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? LiquidHome
++
++    override fun onSaveInstanceState(outState: Bundle) {
++        outState.putInt("liquidPage", liquidPage)
++        super.onSaveInstanceState(outState)
++    }
++
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+ 
+@@ -75,14 +83,17 @@ class MainActivity : ThemedActivity(),
+         }
+         navigation.setNavigationItemSelectedListener(this)
+ 
+-        if (savedInstanceState == null) {
+-            displayFragmentWithId(R.id.nav_configuration)
+-        }
++        binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
++        installDock()
++        liquidPage = savedInstanceState?.getInt("liquidPage", R.id.nav_liquid) ?: R.id.nav_liquid
++        if (savedInstanceState == null) displayFragmentWithId(liquidPage)
++        else syncDock(liquidPage)
+         onBackPressedDispatcher.addCallback {
+-            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
++            if (binding.drawerLayout.isOpen) binding.drawerLayout.closeDrawers()
++            else if (liquidPage == R.id.nav_liquid) {
+                 moveTaskToBack(true)
+             } else {
+-                displayFragmentWithId(R.id.nav_configuration)
++                displayFragmentWithId(R.id.nav_liquid)
+             }
+         }
+ 
+@@ -91,7 +102,7 @@ class MainActivity : ThemedActivity(),
+                 null
+             )
+         }
+-        binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
++
+ 
+         setContentView(binding.root)
+         changeState(BaseService.State.Idle)
+@@ -305,7 +316,7 @@ class MainActivity : ThemedActivity(),
+     }
+ 
+     override fun onNavigationItemSelected(item: MenuItem): Boolean {
+-        if (item.isChecked) binding.drawerLayout.closeDrawers() else {
++        if (item.itemId == liquidPage) binding.drawerLayout.closeDrawers() else {
+             return displayFragmentWithId(item.itemId)
+         }
+         return true
+@@ -314,22 +325,21 @@ class MainActivity : ThemedActivity(),
+ 
+     @SuppressLint("CommitTransaction")
+     fun displayFragment(fragment: ToolbarFragment) {
+-        if (fragment is ConfigurationFragment) {
+-            binding.stats.allowShow = true
+-            binding.fab.show()
+-        } else if (!DataStore.showBottomBar) {
+-            binding.stats.allowShow = false
+-            binding.stats.performHide()
+-            binding.fab.hide()
+-        }
+         supportFragmentManager.beginTransaction()
++            .setTransition(androidx.fragment.app.FragmentTransaction.TRANSIT_FRAGMENT_FADE)
+             .replace(R.id.fragment_holder, fragment)
+             .commitAllowingStateLoss()
+         binding.drawerLayout.closeDrawers()
+     }
+ 
++    private fun syncDock(page: Int) {
++        liquidPage = page
++        updateLiquidControls(page)
++    }
++
+     fun displayFragmentWithId(@IdRes id: Int): Boolean {
+         when (id) {
++            R.id.nav_liquid -> displayFragment(LiquidHome())
+             R.id.nav_configuration -> {
+                 displayFragment(ConfigurationFragment())
+             }
+@@ -353,7 +363,7 @@ class MainActivity : ThemedActivity(),
+ 
+             else -> return false
+         }
+-        navigation.menu.findItem(id).isChecked = true
++        syncDock(id)
+         return true
+     }
+ 
+@@ -366,6 +376,8 @@ class MainActivity : ThemedActivity(),
+ 
+         binding.fab.changeState(state, DataStore.serviceState, animate)
+         binding.stats.changeState(state)
++        if (liquidPage == R.id.nav_liquid) binding.fabProgress.hide()
++        dashboard?.renderState(state)
+         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
+     }
+ 
+@@ -405,6 +417,7 @@ class MainActivity : ThemedActivity(),
+     // ONLY do UI update here, write DB in bg process
+     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
+         binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
++        dashboard?.rates(stats.txRateProxy, stats.rxRateProxy)
+     }
+ 
+     override fun cbTrafficUpdate(data: TrafficData) {
+@@ -425,6 +438,7 @@ class MainActivity : ThemedActivity(),
+ 
+     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+         when (key) {
++            Key.PROFILE_ID, Key.PROFILE_GROUP -> binding.root.post { dashboard?.refresh() }
+             Key.SERVICE_MODE -> onBinderDied()
+             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
+                 if (DataStore.serviceState.canStop) {
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt
+index aaa062d..59e9444 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteSettingsActivity.kt
+@@ -339,6 +339,7 @@ class RouteSettingsActivity(
+         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+             super.onViewCreated(view, savedInstanceState)
+ 
++            io.nekohasekai.sagernet.ui.styleLiquidPreferences(listView)
+             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
+ 
+             activity?.apply {
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
+index 18d6454..db81bd8 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
+@@ -29,6 +29,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
+         super.onViewCreated(view, savedInstanceState)
+ 
+         listView.layoutManager = FixedLinearLayoutManager(listView)
++        styleLiquidPreferences(listView)
+     }
+ 
+     private val reloadListener = Preference.OnPreferenceChangeListener { _, _ ->
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/TideButton.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/TideButton.kt
+new file mode 100644
+index 0000000..c9a4edd
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/TideButton.kt
+@@ -0,0 +1,99 @@
++package io.nekohasekai.sagernet.ui
++
++import android.content.Context
++import android.graphics.*
++import android.os.Build
++import android.os.PowerManager
++import android.os.SystemClock
++import android.view.View
++import android.view.accessibility.AccessibilityNodeInfo
++import io.nekohasekai.sagernet.bg.BaseService
++import kotlin.math.*
++
++/** Draw at a bounded frame rate, without bitmap capture or a background timer. */
++internal class TideButton(context: Context) : View(context) {
++    private val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
++    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val path = Path()
++    private val clip = Path()
++    private val arc = RectF(-.29f, -.29f, .29f, .29f)
++    private val ocean = LinearGradient(-.55f,-.4f,.6f,1f, intArrayOf(0xff67ffe1.toInt(),0xff0ab8b4.toInt(),0xff0169a0.toInt()),null,Shader.TileMode.CLAMP)
++    private val shell = RadialGradient(-.15f,-.3f,1.32f,intArrayOf(0xff487c94.toInt(),0xff194363.toInt(),0xff0c2945.toInt()),null,Shader.TileMode.CLAMP)
++    private val glaze = RadialGradient(0f,0f,1f,intArrayOf(0x00ffffff,0x15ffffff,0x65bcffff,0xbbe2ffff.toInt()),floatArrayOf(0f,.83f,.97f,1f),Shader.TileMode.CLAMP)
++    private val gleam = LinearGradient(0f,-1f,0f,-.3f,0xb0ffffff.toInt(),0x00ffffff,Shader.TileMode.CLAMP)
++    private var target = 1.04f
++    private var from = target
++    private var level = target
++    private var changed = 0L
++    private var connecting = false
++    init {
++        isFocusable = true
++        isClickable = true
++        clip.addCircle(0f,0f,1f,Path.Direction.CW)
++    }
++    fun state(s: BaseService.State) {
++        connecting = s == BaseService.State.Connecting
++        val next = if (s.connected) -.35f else if (connecting) .22f else 1.04f
++        if (next != target) {
++            from = level
++            target = next
++            changed = SystemClock.uptimeMillis()
++        }
++        isEnabled = s.canStop || s == BaseService.State.Stopped
++        invalidate()
++    }
++    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
++        super.onInitializeAccessibilityNodeInfo(info)
++        info.className = android.widget.Button::class.java.name
++    }
++    override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
++    override fun onDraw(canvas: Canvas) {
++        val moving = !power.isPowerSaveMode && (Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled())
++        val now = SystemClock.uptimeMillis()
++        val k = if (moving) ((now-changed)/780f).coerceIn(0f,1f) else 1f
++        level = target + (from-target)*(1-k)*(1-k)*(1-k)
++        val phase = if (moving) (now % 60000L) * (if (connecting) .005236 else .0010472) else 0.0
++        val radius = min(width,height)*if(isPressed) .395f else .422f
++        canvas.save()
++        canvas.translate(width/2f,height/2f)
++        canvas.scale(radius,radius)
++        paint.style=Paint.Style.FILL
++        paint.color=0x148eeae5
++        canvas.drawCircle(0f,0f,1.12f,paint)
++        paint.style=Paint.Style.STROKE
++        paint.strokeWidth=if(isFocused) .026f else .009f
++        paint.color=if(isFocused) 0xff28beb0.toInt() else 0x5498dbdd
++        canvas.drawCircle(0f,0f,1.12f,paint)
++        paint.style=Paint.Style.FILL
++        canvas.clipPath(clip)
++        paint.shader=shell
++        canvas.drawCircle(0f,0f,1f,paint)
++        for (layer in 0..1) {
++            path.rewind()
++            path.moveTo(-1f,1f)
++            for (i in 0..64) {
++                val x=i/32f-1f
++                val y=level + .09f*layer + .085f*sin(x*3.2 + if(layer==0) phase else -phase+1.7).toFloat()
++                path.lineTo(x,y)
++            }
++            path.lineTo(1f,1f)
++            path.close()
++            paint.shader=ocean
++            paint.alpha=if(layer==0) 125 else 255
++            canvas.drawPath(path,paint)
++        }
++        paint.shader=glaze
++        canvas.drawCircle(0f,0f,1f,paint)
++        paint.shader=gleam
++        canvas.drawOval(-.63f,-.93f,.51f,-.46f,paint)
++        paint.shader=null
++        paint.color=Color.WHITE
++        paint.strokeCap=Paint.Cap.ROUND
++        paint.style=Paint.Style.STROKE
++        paint.strokeWidth=.062f
++        canvas.drawArc(arc,-56f,292f,false,paint)
++        canvas.drawLine(0f,-.37f,0f,-.035f,paint)
++        canvas.restore()
++        if (moving && isShown && windowVisibility == VISIBLE && (k<1f || target<1f)) postInvalidateDelayed(if (k<1f || connecting) 32L else 66L)
++    }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt
+index 6424502..0b1e2b5 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ProfileSettingsActivity.kt
+@@ -230,6 +230,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
+         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+             super.onViewCreated(view, savedInstanceState)
+ 
++            io.nekohasekai.sagernet.ui.styleLiquidPreferences(listView)
+             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
+ 
+             activity?.apply {
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt b/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt
+index 86457c4..59eaa0f 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt
+@@ -31,7 +31,7 @@ object Theme {
+     const val BLUE_GREY = 20
+     const val BLACK = 21
+ 
+-    private fun defaultTheme() = PINK_SSR
++    private fun defaultTheme() = TEAL
+ 
+     fun apply(context: Context) {
+         context.setTheme(getTheme())
+diff --git a/app/src/main/res/drawable/liquid_active.xml b/app/src/main/res/drawable/liquid_active.xml
+new file mode 100644
+index 0000000..86fd808
+--- /dev/null
++++ b/app/src/main/res/drawable/liquid_active.xml
+@@ -0,0 +1 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/liquid_selected"/><stroke android:width="1dp" android:color="@color/liquid_accent"/><corners android:radius="22dp"/></shape>
+diff --git a/app/src/main/res/drawable/liquid_dock.xml b/app/src/main/res/drawable/liquid_dock.xml
+new file mode 100644
+index 0000000..e23e006
+--- /dev/null
++++ b/app/src/main/res/drawable/liquid_dock.xml
+@@ -0,0 +1 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/liquid_solid"/><stroke android:width="1dp" android:color="@color/liquid_line"/><corners android:radius="34dp"/></shape>
+diff --git a/app/src/main/res/drawable/liquid_home.xml b/app/src/main/res/drawable/liquid_home.xml
+new file mode 100644
+index 0000000..0df1cd3
+--- /dev/null
++++ b/app/src/main/res/drawable/liquid_home.xml
+@@ -0,0 +1 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"><path android:strokeColor="#FFFFFF" android:strokeWidth="1.9" android:strokeLineJoin="round" android:fillColor="@android:color/transparent" android:pathData="M3,10 L12,3 L21,10 V20 H15 V14 H9 V20 H3 Z"/></vector>
+diff --git a/app/src/main/res/drawable/liquid_panel.xml b/app/src/main/res/drawable/liquid_panel.xml
+new file mode 100644
+index 0000000..b474553
+--- /dev/null
++++ b/app/src/main/res/drawable/liquid_panel.xml
+@@ -0,0 +1 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/liquid_glass"/><stroke android:width="1dp" android:color="@color/liquid_line"/><corners android:radius="22dp"/></shape>
+diff --git a/app/src/main/res/drawable/liquid_sky.xml b/app/src/main/res/drawable/liquid_sky.xml
+new file mode 100644
+index 0000000..5d23f9c
+--- /dev/null
++++ b/app/src/main/res/drawable/liquid_sky.xml
+@@ -0,0 +1 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:angle="315" android:startColor="@color/liquid_top" android:endColor="@color/liquid_bottom"/></shape>
+diff --git a/app/src/main/res/layout/layout_about.xml b/app/src/main/res/layout/layout_about.xml
+index 7e67757..afc3a0a 100644
+--- a/app/src/main/res/layout/layout_about.xml
++++ b/app/src/main/res/layout/layout_about.xml
+@@ -28,7 +28,11 @@
+                 android:layout_marginRight="8dp"
+                 android:clickable="true"
+                 android:focusable="true"
+-                app:cardElevation="2dp">
++                app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                 <LinearLayout
+                     android:layout_width="match_parent"
+@@ -65,7 +69,11 @@
+                 android:layout_marginLeft="8dp"
+                 android:layout_marginRight="8dp"
+                 android:layout_marginBottom="8dp"
+-                app:cardElevation="2dp">
++                app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                 <LinearLayout
+                     android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_add_entity.xml b/app/src/main/res/layout/layout_add_entity.xml
+index d6e856e..7a72c17 100644
+--- a/app/src/main/res/layout/layout_add_entity.xml
++++ b/app/src/main/res/layout/layout_add_entity.xml
+@@ -4,8 +4,12 @@
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:layout_margin="4dp"
+-    app:cardElevation="2dp">
++    android:layout_margin="7dp"
++    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:layout_width="wrap_content"
+diff --git a/app/src/main/res/layout/layout_app_list.xml b/app/src/main/res/layout/layout_app_list.xml
+index 4128a88..92c0b5f 100644
+--- a/app/src/main/res/layout/layout_app_list.xml
++++ b/app/src/main/res/layout/layout_app_list.xml
+@@ -24,7 +24,7 @@
+                 android:layout_width="match_parent"
+                 android:layout_height="?attr/actionBarSize"
+                 android:background="?attr/colorPrimary"
+-                android:elevation="4dp"
++                android:elevation="0dp"
+                 android:theme="?actionBarTheme"
+                 android:touchscreenBlocksFocus="false"
+                 app:layout_collapseMode="pin"
+@@ -46,8 +46,12 @@
+                     <com.google.android.material.card.MaterialCardView
+                         android:layout_width="match_parent"
+                         android:layout_height="wrap_content"
+-                        android:layout_margin="4dp"
+-                        app:cardElevation="2dp">
++                        android:layout_margin="7dp"
++                        app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                         <LinearLayout
+                             android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_appbar.xml b/app/src/main/res/layout/layout_appbar.xml
+index 12f6755..c82fd6b 100644
+--- a/app/src/main/res/layout/layout_appbar.xml
++++ b/app/src/main/res/layout/layout_appbar.xml
+@@ -5,7 +5,7 @@
+     android:layout_width="match_parent"
+     android:layout_height="?attr/actionBarSize"
+     android:background="?attr/colorPrimary"
+-    android:elevation="4dp">
++    android:elevation="0dp">
+ 
+     <com.google.android.material.appbar.MaterialToolbar
+         android:id="@+id/toolbar"
+diff --git a/app/src/main/res/layout/layout_apps.xml b/app/src/main/res/layout/layout_apps.xml
+index e648248..48ae622 100644
+--- a/app/src/main/res/layout/layout_apps.xml
++++ b/app/src/main/res/layout/layout_apps.xml
+@@ -24,7 +24,7 @@
+                 android:layout_width="match_parent"
+                 android:layout_height="?attr/actionBarSize"
+                 android:background="?attr/colorPrimary"
+-                android:elevation="4dp"
++                android:elevation="0dp"
+                 android:theme="?actionBarTheme"
+                 android:touchscreenBlocksFocus="false"
+                 app:layout_collapseMode="pin"
+@@ -40,8 +40,12 @@
+                 <com.google.android.material.card.MaterialCardView
+                     android:layout_width="match_parent"
+                     android:layout_height="wrap_content"
+-                    android:layout_margin="4dp"
+-                    app:cardElevation="2dp">
++                    android:layout_margin="7dp"
++                    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                     <LinearLayout
+                         android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_apps_item.xml b/app/src/main/res/layout/layout_apps_item.xml
+index 055d836..f703015 100644
+--- a/app/src/main/res/layout/layout_apps_item.xml
++++ b/app/src/main/res/layout/layout_apps_item.xml
+@@ -6,9 +6,13 @@
+     android:id="@+id/content"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:layout_margin="4dp"
+-    app:cardElevation="2dp"
+-    tools:ignore="SelectableText">
++    android:layout_margin="7dp"
++    app:cardElevation="0dp"
++    tools:ignore="SelectableText"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_asset_item.xml b/app/src/main/res/layout/layout_asset_item.xml
+index 93d306e..93996d6 100644
+--- a/app/src/main/res/layout/layout_asset_item.xml
++++ b/app/src/main/res/layout/layout_asset_item.xml
+@@ -9,7 +9,11 @@
+     android:layout_marginRight="8dp"
+     android:clickable="true"
+     android:focusable="true"
+-    app:cardElevation="2dp">
++    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_edit_group.xml b/app/src/main/res/layout/layout_edit_group.xml
+index 60d8f6a..eb7b447 100644
+--- a/app/src/main/res/layout/layout_edit_group.xml
++++ b/app/src/main/res/layout/layout_edit_group.xml
+@@ -56,7 +56,11 @@
+                 android:layout_marginTop="8dp"
+                 android:layout_marginRight="4dp"
+                 android:layout_marginBottom="4dp"
+-                app:cardElevation="2dp">
++                app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                 <LinearLayout
+                     android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_empty_route.xml b/app/src/main/res/layout/layout_empty_route.xml
+index e301f58..a29d0aa 100644
+--- a/app/src/main/res/layout/layout_empty_route.xml
++++ b/app/src/main/res/layout/layout_empty_route.xml
+@@ -4,8 +4,12 @@
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:layout_margin="4dp"
+-    app:cardElevation="2dp">
++    android:layout_margin="7dp"
++    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:layout_width="wrap_content"
+diff --git a/app/src/main/res/layout/layout_group_item.xml b/app/src/main/res/layout/layout_group_item.xml
+index 017298e..63eb739 100644
+--- a/app/src/main/res/layout/layout_group_item.xml
++++ b/app/src/main/res/layout/layout_group_item.xml
+@@ -5,8 +5,12 @@
+     android:id="@+id/content"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:layout_margin="4dp"
+-    app:cardElevation="2dp">
++    android:layout_margin="7dp"
++    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_group_list.xml b/app/src/main/res/layout/layout_group_list.xml
+index 9fe3ebb..7f10b35 100644
+--- a/app/src/main/res/layout/layout_group_list.xml
++++ b/app/src/main/res/layout/layout_group_list.xml
+@@ -17,10 +17,11 @@
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:background="?colorPrimary"
+-        android:elevation="4dp"
++        android:elevation="0dp"
+         android:visibility="gone"
+         app:tabIndicatorColor="?tabIndicatorColor"
+         app:tabIndicatorFullWidth="false"
++        app:tabIndicatorHeight="3dp"
+         app:tabMode="scrollable"
+         app:tabPaddingStart="16dp"
+         app:tabRippleColor="?tabRippleColor"
+diff --git a/app/src/main/res/layout/layout_logcat.xml b/app/src/main/res/layout/layout_logcat.xml
+index 1b950eb..00e9ef8 100644
+--- a/app/src/main/res/layout/layout_logcat.xml
++++ b/app/src/main/res/layout/layout_logcat.xml
+@@ -25,7 +25,11 @@
+                 android:id="@+id/textview"
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+-                android:background="@null"
++                android:background="@drawable/liquid_panel"
++                android:fontFamily="monospace"
++                android:padding="14dp"
++                android:textSize="13sp"
++                android:lineSpacingExtra="3dp"
+                 android:ems="10"
+                 android:focusable="true"
+                 android:gravity="start|top"
+diff --git a/app/src/main/res/layout/layout_main.xml b/app/src/main/res/layout/layout_main.xml
+index 0d59a38..83fcc8d 100644
+--- a/app/src/main/res/layout/layout_main.xml
++++ b/app/src/main/res/layout/layout_main.xml
+@@ -7,10 +7,13 @@
+     android:layout_height="match_parent"
+     tools:openDrawer="start">
+ 
++    <LinearLayout android:id="@+id/liquid_shell" android:layout_width="match_parent"
++        android:layout_height="match_parent" android:orientation="vertical"
++        android:background="@drawable/liquid_sky">
+     <androidx.coordinatorlayout.widget.CoordinatorLayout
+         android:id="@+id/coordinator"
+         android:layout_width="match_parent"
+-        android:layout_height="match_parent"
++        android:layout_height="0dp" android:layout_weight="1"
+         android:clipChildren="false">
+ 
+         <androidx.coordinatorlayout.widget.CoordinatorLayout
+@@ -49,7 +52,7 @@
+             android:layout_height="wrap_content"
+             android:layout_gravity="bottom"
+             android:nextFocusUp="@+id/fab"
+-            app:backgroundTint="?colorMaterial300"
++            app:backgroundTint="?colorPrimary"
+             app:contentInsetStart="0dp"
+             app:hideOnScroll="true"
+             app:layout_scrollFlags="enterAlways|scroll">
+@@ -99,10 +102,19 @@
+         </io.nekohasekai.sagernet.widget.StatsBar>
+ 
+     </androidx.coordinatorlayout.widget.CoordinatorLayout>
++    <LinearLayout android:id="@+id/liquid_dock" android:layout_width="match_parent"
++        android:layout_height="wrap_content" android:orientation="horizontal"
++        android:layout_marginStart="14dp" android:layout_marginEnd="14dp"
++        android:layout_marginTop="6dp" android:layout_marginBottom="10dp"
++        android:background="@drawable/liquid_dock" android:elevation="4dp" android:padding="5dp"/>
++    </LinearLayout>
+ 
+     <com.google.android.material.navigation.NavigationView
+         android:id="@+id/nav_view"
+         style="@style/Widget.Design.NavigationView"
++        android:background="@drawable/liquid_sky"
++        app:itemHorizontalPadding="24dp"
++        app:itemIconPadding="18dp"
+         android:layout_width="wrap_content"
+         android:layout_height="match_parent"
+         android:layout_gravity="start"
+@@ -113,6 +125,9 @@
+     <com.google.android.material.navigation.NavigationView
+         android:id="@+id/nav_view_black"
+         style="@style/Widget.Design.NavigationView"
++        android:background="@drawable/liquid_sky"
++        app:itemHorizontalPadding="24dp"
++        app:itemIconPadding="18dp"
+         android:layout_width="wrap_content"
+         android:layout_height="match_parent"
+         android:layout_gravity="start"
+diff --git a/app/src/main/res/layout/layout_network.xml b/app/src/main/res/layout/layout_network.xml
+index e09df65..43c9570 100644
+--- a/app/src/main/res/layout/layout_network.xml
++++ b/app/src/main/res/layout/layout_network.xml
+@@ -11,7 +11,11 @@
+         android:layout_margin="8dp"
+         android:clickable="true"
+         android:focusable="true"
+-        app:cardElevation="2dp">
++        app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+         <LinearLayout
+             android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_profile.xml b/app/src/main/res/layout/layout_profile.xml
+index c33f19e..cf7b2dd 100644
+--- a/app/src/main/res/layout/layout_profile.xml
++++ b/app/src/main/res/layout/layout_profile.xml
+@@ -5,10 +5,14 @@
+     android:id="@+id/content"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:layout_margin="4dp"
++    android:layout_margin="7dp"
+     android:clickable="true"
+     android:focusable="true"
+-    app:cardElevation="2dp">
++    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:id="@+id/content_lin"
+@@ -19,7 +23,7 @@
+ 
+         <LinearLayout
+             android:id="@+id/selected_view"
+-            android:layout_width="4dp"
++            android:layout_width="6dp"
+             android:layout_height="match_parent"
+             android:background="?selectedColorPrimary"
+             android:orientation="horizontal"
+@@ -46,7 +50,7 @@
+                     android:layout_weight="1"
+                     android:gravity="center_vertical"
+                     android:paddingLeft="12dp"
+-                    android:paddingTop="8dp"
++                    android:paddingTop="12dp"
+                     android:paddingBottom="8dp">
+ 
+                     <TextView
+@@ -113,7 +117,7 @@
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+                 android:orientation="horizontal"
+-                android:paddingStart="12dp"
++                android:paddingStart="16dp"
+                 android:paddingEnd="8dp"
+                 android:paddingBottom="4dp"
+                 android:visibility="gone"
+diff --git a/app/src/main/res/layout/layout_profile_list.xml b/app/src/main/res/layout/layout_profile_list.xml
+index 9f8a4b5..07329f7 100644
+--- a/app/src/main/res/layout/layout_profile_list.xml
++++ b/app/src/main/res/layout/layout_profile_list.xml
+@@ -7,10 +7,10 @@
+     android:layout_height="match_parent"
+     android:clipChildren="false"
+     android:clipToPadding="false"
+-    android:paddingLeft="4dp"
++    android:paddingLeft="7dp"
+     android:paddingTop="4dp"
+-    android:paddingRight="4dp"
+-    android:paddingBottom="48dp"
++    android:paddingRight="7dp"
++    android:paddingBottom="104dp"
+     android:scrollbarSize="0dp"
+     app:fastScrollAutoHide="true"
+     app:fastScrollThumbColor="?colorPrimary"
+diff --git a/app/src/main/res/layout/layout_route_item.xml b/app/src/main/res/layout/layout_route_item.xml
+index d92bdcc..e1c4fce 100644
+--- a/app/src/main/res/layout/layout_route_item.xml
++++ b/app/src/main/res/layout/layout_route_item.xml
+@@ -5,8 +5,12 @@
+     android:id="@+id/content"
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
+-    android:layout_margin="4dp"
+-    app:cardElevation="2dp">
++    android:layout_margin="7dp"
++    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+     <LinearLayout
+         android:id="@+id/content_lin"
+diff --git a/app/src/main/res/layout/layout_stun.xml b/app/src/main/res/layout/layout_stun.xml
+index 9a427af..075bf66 100644
+--- a/app/src/main/res/layout/layout_stun.xml
++++ b/app/src/main/res/layout/layout_stun.xml
+@@ -50,7 +50,11 @@
+                     android:layout_marginRight="16dp"
+                     android:clickable="true"
+                     android:focusable="true"
+-                    app:cardElevation="2dp">
++                    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                     <LinearLayout
+                         android:layout_width="match_parent"
+@@ -83,7 +87,11 @@
+                     android:layout_marginRight="16dp"
+                     android:clickable="true"
+                     android:focusable="true"
+-                    app:cardElevation="2dp">
++                    app:cardElevation="0dp"
++        app:cardCornerRadius="22dp"
++        app:cardBackgroundColor="@color/liquid_glass"
++        app:strokeWidth="1dp"
++        app:strokeColor="@color/liquid_line">
+ 
+                     <LinearLayout
+                         android:layout_width="match_parent"
+diff --git a/app/src/main/res/layout/layout_tools.xml b/app/src/main/res/layout/layout_tools.xml
+index b478350..80eac9d 100644
+--- a/app/src/main/res/layout/layout_tools.xml
++++ b/app/src/main/res/layout/layout_tools.xml
+@@ -17,9 +17,10 @@
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:background="?colorPrimary"
+-        android:elevation="4dp"
++        android:elevation="0dp"
+         app:tabIndicatorColor="?tabIndicatorColor"
+         app:tabIndicatorFullWidth="false"
++        app:tabIndicatorHeight="3dp"
+         app:tabMode="fixed"
+         app:tabPaddingStart="16dp"
+         app:tabRippleColor="?tabRippleColor"
+diff --git a/app/src/main/res/menu/main_drawer_menu.xml b/app/src/main/res/menu/main_drawer_menu.xml
+index c4397a7..ca78ed7 100644
+--- a/app/src/main/res/menu/main_drawer_menu.xml
++++ b/app/src/main/res/menu/main_drawer_menu.xml
+@@ -2,6 +2,7 @@
+ <menu xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <group android:checkableBehavior="single">
++        <item android:id="@+id/nav_liquid" android:icon="@drawable/liquid_home" android:title="@string/liquid_home" />
+         <item
+             android:id="@+id/nav_configuration"
+             android:icon="@drawable/ic_action_description"
+diff --git a/app/src/main/res/values-night/liquid_colors.xml b/app/src/main/res/values-night/liquid_colors.xml
+new file mode 100644
+index 0000000..6f8a06f
+--- /dev/null
++++ b/app/src/main/res/values-night/liquid_colors.xml
+@@ -0,0 +1,13 @@
++<resources>
++    <color name="liquid_top">#102F39</color>
++    <color name="liquid_bottom">#071520</color>
++    <color name="liquid_glass">#AE17313F</color>
++    <color name="liquid_solid">#F117303C</color>
++    <color name="liquid_line">#386FDADE</color>
++    <color name="liquid_ink">#ECFAFF</color>
++    <color name="liquid_muted">#ACCAD4</color>
++    <color name="liquid_accent">#78EACF</color>
++    <color name="liquid_selected">#234F52</color>
++    <color name="liquid_bar">#124450</color>
++    <color name="liquid_deep">#0A2734</color>
++</resources>
+diff --git a/app/src/main/res/values-zh/liquid_strings.xml b/app/src/main/res/values-zh/liquid_strings.xml
+new file mode 100644
+index 0000000..e46de73
+--- /dev/null
++++ b/app/src/main/res/values-zh/liquid_strings.xml
+@@ -0,0 +1,23 @@
++<resources>
++    <string name="liquid_home">首页</string>
++    <string name="liquid_nodes">节点</string>
++    <string name="liquid_rules">分流</string>
++    <string name="liquid_online">已连接</string>
++    <string name="liquid_night">切换深浅色</string>
++    <string name="liquid_up">上传</string>
++    <string name="liquid_down">下载</string>
++    <string name="liquid_ping">延迟</string>
++    <string name="liquid_current">当前分组</string>
++    <string name="liquid_sort">按延迟排序</string>
++    <string name="liquid_reset">默认顺序</string>
++    <string name="liquid_all">管理节点</string>
++    <string name="liquid_empty">添加或导入节点</string>
++    <string name="liquid_connect">连接</string>
++    <string name="liquid_stop">断开连接</string>
++    <string name="liquid_test">测试连接</string>
++    <string name="liquid_retry">点击重试</string>
++    <string name="liquid_checking">测试中…</string>
++    <string name="liquid_failed">测试失败</string>
++    <string name="liquid_refresh">刷新</string>
++    <string name="liquid_more">更多工具</string>
++</resources>
+diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
+new file mode 100644
+index 0000000..43e300e
+--- /dev/null
++++ b/app/src/main/res/values/liquid_colors.xml
+@@ -0,0 +1,13 @@
++<resources>
++    <color name="liquid_top">#E4F7F3</color>
++    <color name="liquid_bottom">#DBEBFA</color>
++    <color name="liquid_glass">#B8FFFFFF</color>
++    <color name="liquid_solid">#EFFFFFFF</color>
++    <color name="liquid_line">#32688898</color>
++    <color name="liquid_ink">#102F42</color>
++    <color name="liquid_muted">#466274</color>
++    <color name="liquid_accent">#006E68</color>
++    <color name="liquid_selected">#C7EFE8</color>
++    <color name="liquid_bar">#086360</color>
++    <color name="liquid_deep">#084B55</color>
++</resources>
+diff --git a/app/src/main/res/values/liquid_strings.xml b/app/src/main/res/values/liquid_strings.xml
+new file mode 100644
+index 0000000..6506eb4
+--- /dev/null
++++ b/app/src/main/res/values/liquid_strings.xml
+@@ -0,0 +1,23 @@
++<resources>
++    <string name="liquid_home">Home</string>
++    <string name="liquid_nodes">Nodes</string>
++    <string name="liquid_rules">Routes</string>
++    <string name="liquid_online">Connected</string>
++    <string name="liquid_night">Switch light / dark mode</string>
++    <string name="liquid_up">Upload</string>
++    <string name="liquid_down">Download</string>
++    <string name="liquid_ping">Latency</string>
++    <string name="liquid_current">Current group</string>
++    <string name="liquid_sort">By latency</string>
++    <string name="liquid_reset">Default order</string>
++    <string name="liquid_all">Manage nodes</string>
++    <string name="liquid_empty">Add or import a node</string>
++    <string name="liquid_connect">Connect</string>
++    <string name="liquid_stop">Disconnect</string>
++    <string name="liquid_test">Test connection</string>
++    <string name="liquid_retry">Tap to retry</string>
++    <string name="liquid_checking">Testing…</string>
++    <string name="liquid_failed">Test failed</string>
++    <string name="liquid_refresh">Refresh</string>
++    <string name="liquid_more">All tools</string>
++</resources>
+diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
+index ca9afcb..597cb26 100644
+--- a/app/src/main/res/values/themes.xml
++++ b/app/src/main/res/values/themes.xml
+@@ -1,6 +1,14 @@
+ <resources>
+     <!-- Base application theme. -->
+     <style name="Theme.SagerNet" parent="Theme.MaterialComponents.DayNight.NoActionBar">
++        <item name="android:windowBackground">@drawable/liquid_sky</item>
++        <item name="android:fontFamily">sans-serif</item>
++        <item name="colorSurface">@color/liquid_solid</item>
++        <item name="colorOnSurface">@color/liquid_ink</item>
++        <item name="shapeAppearanceMediumComponent">@style/LiquidMedium</item>
++        <item name="shapeAppearanceSmallComponent">@style/LiquidSmall</item>
++        <item name="shapeAppearanceLargeComponent">@style/LiquidLarge</item>
++        <item name="toolbarStyle">@style/LiquidToolbar</item>
+         <item name="actionBarStyle">@style/Widget.MaterialComponents.ActionBar.Solid</item>
+         <item name="actionModeCloseDrawable">@drawable/ic_navigation_close</item>
+         <item name="colorButtonNormal">?colorAccent</item>
+@@ -269,11 +277,15 @@
+     </style>
+ 
+     <style name="Theme.SagerNet.Teal">
+-        <item name="colorPrimary">@color/material_teal_500</item>
+-        <item name="colorPrimaryDark">@color/material_teal_700</item>
+-        <item name="colorAccent">@color/material_teal_accent_200</item>
++        <item name="selectedColorPrimary">@color/liquid_accent</item>
++        <item name="colorSecondary">@color/liquid_accent</item>
++        <item name="primaryOrTextPrimary">@color/liquid_accent</item>
++        <item name="primaryOrTextSecondary">@color/liquid_accent</item>
++        <item name="colorPrimary">@color/liquid_bar</item>
++        <item name="colorPrimaryDark">@color/liquid_deep</item>
++        <item name="colorAccent">@color/liquid_accent</item>
+         <item name="colorMaterial100">@color/material_teal_100</item>
+-        <item name="colorMaterial300">@color/material_teal_300</item>
++        <item name="colorMaterial300">@color/liquid_bar</item>
+     </style>
+ 
+     <style name="Theme.SagerNet.Yellow">
+@@ -422,11 +434,11 @@
+     </style>
+ 
+     <style name="Theme.SagerNet.Dialog.Teal">
+-        <item name="colorPrimary">@color/material_teal_500</item>
+-        <item name="colorPrimaryDark">@color/material_teal_700</item>
+-        <item name="colorAccent">@color/material_teal_accent_200</item>
++        <item name="colorPrimary">@color/liquid_bar</item>
++        <item name="colorPrimaryDark">@color/liquid_deep</item>
++        <item name="colorAccent">@color/liquid_accent</item>
+         <item name="colorMaterial100">@color/material_teal_100</item>
+-        <item name="colorMaterial300">@color/material_teal_300</item>
++        <item name="colorMaterial300">@color/liquid_bar</item>
+     </style>
+ 
+     <style name="Theme.SagerNet.Dialog.Yellow">
+@@ -482,4 +494,9 @@
+         <item name="windowNoTitle">true</item>
+     </style>
+ 
++    <style name="LiquidMedium" parent="ShapeAppearance.MaterialComponents.MediumComponent"><item name="cornerSize">22dp</item></style>
++    <style name="LiquidSmall" parent="ShapeAppearance.MaterialComponents.SmallComponent"><item name="cornerSize">14dp</item></style>
++    <style name="LiquidLarge" parent="ShapeAppearance.MaterialComponents.LargeComponent"><item name="cornerSize">28dp</item></style>
++    <style name="LiquidToolbar" parent="Widget.MaterialComponents.Toolbar"><item name="titleTextAppearance">@style/LiquidTitle</item></style>
++    <style name="LiquidTitle" parent="TextAppearance.MaterialComponents.Headline6"><item name="android:fontFamily">sans-serif-medium</item><item name="android:textSize">21sp</item></style>
+ </resources>
+\ No newline at end of file
+diff --git a/nb4a.properties b/nb4a.properties
+index b243328..846a492 100644
+--- a/nb4a.properties
++++ b/nb4a.properties
+@@ -1,4 +1,4 @@
+ PACKAGE_NAME=moe.nb4a
+-VERSION_NAME=1.4.2
+-PRE_VERSION_NAME=pre-1.4.2-20260202-1
+-VERSION_CODE=46
++VERSION_NAME=1.4.2-liquid
++PRE_VERSION_NAME=1.4.2-liquid-tsubasa
++VERSION_CODE=47
