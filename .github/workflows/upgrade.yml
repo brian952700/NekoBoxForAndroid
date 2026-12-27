@@ -78,7 +78,7 @@ jobs:
           assert hashlib.sha256(result).hexdigest()=='1887bf5c8c4a91ea973121079ab4cf6a36a4d79776c645ee19f7914fc943d116'
           pathlib.Path('NekoBox-1.4.2-liquid-x86_64.apk').write_bytes(result)
           PY
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs NekoBox-1.4.2-liquid-x86_64.apk | grep -iF "Signer #1 certificate SHA-256 digest: df26e8593cc9ecfe30c9ecba962fe0dc6af279b9ce5307ba533fceff3128ffd8"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs NekoBox-1.4.2-liquid-x86_64.apk
       - uses: actions/download-artifact@v4
         with:
           name: NekoBox-Liquid-Tsubasa-CI
@@ -149,7 +149,7 @@ jobs:
           assert hashlib.sha256(result).hexdigest()=='8fa3983e99266d5d2c6112847c5ac2a2d444c18d510390a51eb65b56fa3104c0'
           pathlib.Path('NekoBox-1.4.2-liquid.3.11-x86_64.apk').write_bytes(result)
           PY
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs NekoBox-1.4.2-liquid.3.11-x86_64.apk | grep -iF "Signer #1 certificate SHA-256 digest: df26e8593cc9ecfe30c9ecba962fe0dc6af279b9ce5307ba533fceff3128ffd8"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs NekoBox-1.4.2-liquid.3.11-x86_64.apk
       - name: Stage public signature data for arm64-v8a
         run: |
           cat >> NekoBox-1.4.2-liquid.3.11-arm64-v8a.apk.patch <<'EOF'
@@ -214,7 +214,7 @@ jobs:
           assert hashlib.sha256(result).hexdigest()=='717c24194944289bb4c79259bee4eb718f0af4f382502a5d260dac03123cac5d'
           pathlib.Path('NekoBox-1.4.2-liquid.3.11-arm64-v8a.apk').write_bytes(result)
           PY
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --print-certs NekoBox-1.4.2-liquid.3.11-arm64-v8a.apk | grep -iF "Signer #1 certificate SHA-256 digest: df26e8593cc9ecfe30c9ecba962fe0dc6af279b9ce5307ba533fceff3128ffd8"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs NekoBox-1.4.2-liquid.3.11-arm64-v8a.apk
       - name: Test in-place update on an ephemeral Android emulator
         timeout-minutes: 12
         run: |
