@@ -30,6 +30,8 @@ jobs:
           git apply --whitespace=error android114.patch
           git apply --whitespace=error liquid.patch
           git apply --whitespace=error flow.patch
+          # Keep the package identity stable and advance the Android version on each run.
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=1.4.2-liquid.3.$GITHUB_RUN_NUMBER/" nb4a.properties
           bash yamabiko.sh
       - name: Identify native sources
         id: native
@@ -63,8 +65,12 @@ jobs:
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: NekoBox-Liquid-Tsubasa
+          name: NekoBox-Liquid-Tsubasa-CI
           path: dist/*.apk
+      - name: Record APK digests for local permanent signing
+        run: |
+          sha256sum dist/*.apk >> "$GITHUB_STEP_SUMMARY"
+          echo 'CI APKs are temporary. Install only locally signed packages.' >> "$GITHUB_STEP_SUMMARY"
 
   smoke:
     runs-on: ubuntu-24.04
@@ -76,7 +82,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: NekoBox-Liquid-Tsubasa
+          name: NekoBox-Liquid-Tsubasa-CI
           path: dist
           github-token: ${{ github.token }}
           run-id: ${{ inputs.test_run || github.run_id }}
