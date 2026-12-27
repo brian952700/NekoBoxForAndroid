@@ -1,8 +1,23 @@
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..a6985fa 100644
+index 8fc502e..2e06194 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-@@ -1536,7 +1536,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -172,6 +172,14 @@ class ConfigurationFragment @JvmOverloads constructor(
+         }
+     }
+ 
++    override fun onResume() {
++        super.onResume()
++        val action = arguments?.getInt("dashboardImport") ?: return
++        if (action == 0 || select) return
++        arguments?.remove("dashboardImport")
++        toolbar.menu.findItem(action)?.let { onMenuItemClick(it) }
++    }
++
+     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+         super.onViewCreated(view, savedInstanceState)
+         if (select) view.findViewById<View>(R.id.flow_shelf).visibility = View.GONE
+@@ -1536,7 +1544,7 @@ class ConfigurationFragment @JvmOverloads constructor(
  
                  profileName.text = proxyEntity.displayName()
                  profileType.text = proxyEntity.displayType()
@@ -11,7 +26,7 @@ index 8fc502e..a6985fa 100644
  
                  var rx = proxyEntity.rx
                  var tx = proxyEntity.tx
-@@ -1579,7 +1579,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1579,7 +1587,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                      }
                  } else if (proxyEntity.status == 1) {
                      profileStatus.text = getString(R.string.available, proxyEntity.ping)
@@ -62,7 +77,7 @@ index 6e3a39e..2276b1e 100644
          val observer = object : RecyclerView.AdapterDataObserver() {
              override fun onChanged() = update()
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..1f56d3b 100644
+index 5a2a20d..730dee7 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -18,7 +18,7 @@ import io.nekohasekai.sagernet.R
@@ -115,7 +130,13 @@ index 5a2a20d..1f56d3b 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -123,6 +122,7 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,9 +119,13 @@ class LiquidHome : ToolbarFragment() {
+     private lateinit var ping:TextView
+     private lateinit var nodes:LinearLayout
+     private lateinit var sort:TextView
++    private lateinit var search:EditText
++    private lateinit var heading:TextView
++    private lateinit var more:TextView
      private var selected:ProxyEntity?=null
      private var rows:List<ProxyEntity> = emptyList()
      private var sorted=false
@@ -123,7 +144,7 @@ index 5a2a20d..1f56d3b 100644
      private var load:Job?=null
      private var test:Job?=null
      private var loading=true
-@@ -137,16 +137,11 @@ class LiquidHome : ToolbarFragment() {
+@@ -137,16 +140,11 @@ class LiquidHome : ToolbarFragment() {
              id=R.id.toolbar
              title="NekoBox"
              setTitleTextColor(ctx.tint(R.color.liquid_ink))
@@ -138,14 +159,14 @@ index 5a2a20d..1f56d3b 100644
 -                }
 -            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
 +            addView(ctx.label("Obsidian", 12, R.color.liquid_accent, true).apply {
-+                contentDescription=getString(R.string.menu_about)
++                contentDescription=getString(R.string.obs_light)
 +                setBackgroundResource(R.drawable.flow_chip)
 +                action { host.displayFragmentWithId(R.id.nav_about) }
 +            }, Toolbar.LayoutParams(ctx.dp(88),ctx.dp(36),Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd=ctx.dp(16) })
          }
          root.cell(bar,-1,ctx.dp(62))
          if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
-@@ -161,27 +156,41 @@ class LiquidHome : ToolbarFragment() {
+@@ -161,27 +159,41 @@ class LiquidHome : ToolbarFragment() {
              setPadding(ctx.dp(18),ctx.dp(6),ctx.dp(18),ctx.dp(18))
          }
          scroll.addView(body,FrameLayout.LayoutParams(ctx.dp((resources.configuration.screenWidthDp-4).coerceIn(220,590)),-2,Gravity.CENTER_HORIZONTAL))
@@ -202,7 +223,7 @@ index 5a2a20d..1f56d3b 100644
              col.cell(number,gap=6)
              metrics.cell(col,0,-2,1f)
              return number
-@@ -189,7 +198,10 @@ class LiquidHome : ToolbarFragment() {
+@@ -189,17 +201,33 @@ class LiquidHome : ToolbarFragment() {
          down=metric("↓ "+getString(R.string.liquid_down))
          up=metric("↑ "+getString(R.string.liquid_up))
          ping=metric(getString(R.string.liquid_ping))
@@ -212,14 +233,18 @@ index 5a2a20d..1f56d3b 100644
 +        panel.cell(plot,-1,ctx.dp(102),gap=16)
 +        body.cell(panel,gap=10)
          val top=LinearLayout(ctx).apply {gravity=Gravity.CENTER_VERTICAL}
-         top.cell(ctx.label(getString(R.string.liquid_current),17,bold=true).apply { gravity=Gravity.START or Gravity.CENTER_VERTICAL },0,-2,1f)
+-        top.cell(ctx.label(getString(R.string.liquid_current),17,bold=true).apply { gravity=Gravity.START or Gravity.CENTER_VERTICAL },0,-2,1f)
++        heading=ctx.label(getString(R.string.liquid_current),17,bold=true).apply { gravity=Gravity.START or Gravity.CENTER_VERTICAL }
++        top.cell(heading,0,-2,1f)
          sort=ctx.label("",13,R.color.liquid_accent,true).apply {
-@@ -198,7 +210,18 @@ class LiquidHome : ToolbarFragment() {
+             action { sorted=!sorted; drawNodes() }
+         }
          top.cell(sort,-2,ctx.dp(48))
          body.cell(top,gap=11)
          nodes=LinearLayout(ctx).apply {orientation=LinearLayout.VERTICAL}
 -        body.cell(nodes)
-+        val search = EditText(ctx).apply {
+-        body.cell(ctx.label(getString(R.string.liquid_all)+"  ›",14,R.color.liquid_accent,true).apply {action {manage()}},-1,ctx.dp(50),gap=4)
++        search = EditText(ctx).apply {
 +            setSingleLine()
 +            setHint(R.string.obs_find)
 +            setHintTextColor(ctx.tint(R.color.liquid_muted))
@@ -231,10 +256,12 @@ index 5a2a20d..1f56d3b 100644
 +        }
 +        body.cell(search,-1,ctx.dp(48))
 +        body.cell(nodes,gap=8)
-         body.cell(ctx.label(getString(R.string.liquid_all)+"  ›",14,R.color.liquid_accent,true).apply {action {manage()}},-1,ctx.dp(50),gap=4)
++        more=ctx.label(getString(R.string.liquid_all)+"  ›",14,R.color.liquid_accent,true).apply {action {manage()}}
++        body.cell(more,-1,ctx.dp(50),gap=4)
          return root
      }
-@@ -221,8 +244,9 @@ class LiquidHome : ToolbarFragment() {
+ 
+@@ -221,10 +249,11 @@ class LiquidHome : ToolbarFragment() {
                  active to dao.getByGroup(DataStore.selectedGroup)
              }
              loading=false
@@ -243,11 +270,43 @@ index 5a2a20d..1f56d3b 100644
              selected=snapshot.first
 +            renderState(DataStore.serviceState)
              rows=snapshot.second
-             profile.text=selected?.displayName() ?: getString(R.string.liquid_empty)
+-            profile.text=selected?.displayName() ?: getString(R.string.liquid_empty)
++            profile.text=selected?.displayName() ?: getString(R.string.obs_idle)
              ping.text=latency(selected)
-@@ -235,11 +259,12 @@ class LiquidHome : ToolbarFragment() {
+             drawNodes()
+         }
+@@ -234,31 +263,57 @@ class LiquidHome : ToolbarFragment() {
+         val ctx=requireContext()
          sort.text=getString(if(sorted)R.string.liquid_reset else R.string.liquid_sort)+"  ⇅"
          nodes.removeAllViews()
++        val empty=rows.isEmpty()
++        for (control in listOf(search,sort,more)) control.visibility=if(empty) View.GONE else View.VISIBLE
++        heading.setText(if(empty) R.string.liquid_empty else R.string.liquid_current)
++        if(empty) {
++            fun entry(symbol:String, name:Int, open:()->Unit) {
++                val line=LinearLayout(ctx).apply {
++                    gravity=Gravity.CENTER_VERTICAL
++                    setBackgroundResource(R.drawable.obs_row)
++                    setPadding(ctx.dp(12),0,ctx.dp(14),0)
++                    action(open)
++                }
++                line.cell(ctx.label(symbol,17,R.color.liquid_accent,true).apply {
++                    setBackgroundResource(R.drawable.flow_chip)
++                    importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
++                },ctx.dp(32),ctx.dp(32))
++                line.cell(ctx.label(getString(name),15,bold=true).apply {
++                    gravity=Gravity.START or Gravity.CENTER_VERTICAL
++                    setPaddingRelative(ctx.dp(12),0,0,0)
++                },0,-2,1f)
++                line.cell(ctx.label("›",20,R.color.liquid_muted),-2)
++                nodes.cell(line,-1,ctx.dp(58))
++            }
++            entry("⌗",R.string.flow_scan) { host.importFromDashboard(R.id.action_scan_qr_code) }
++            entry("≡",R.string.flow_paste) { host.importFromDashboard(R.id.action_import_clipboard) }
++            entry("↑",R.string.flow_file) { host.importFromDashboard(R.id.action_import_file) }
++            entry("+",R.string.flow_addgroup) { startActivity(android.content.Intent(ctx,GroupSettingsActivity::class.java)) }
++            return
++        }
          val ordered=if(sorted)rows.sortedBy { if(it.ping>0) it.ping else Int.MAX_VALUE } else rows
 -        val first=ordered.take(5).toMutableList()
 -        if(!sorted) ordered.firstOrNull { it.id==selected?.id }?.let { active->
@@ -256,11 +315,13 @@ index 5a2a20d..1f56d3b 100644
              first.removeAll {it.id==active.id}
              first.add(0,active)
          }
+-        if(first.isEmpty())nodes.cell(ctx.label("＋  "+getString(R.string.liquid_empty),15,R.color.liquid_accent).apply{
+-            setBackgroundResource(R.drawable.liquid_panel)
+-            action {manage()}
+-        },-1,ctx.dp(72))
 +        if(first.isEmpty() && filterText.isNotBlank()) { nodes.cell(ctx.label(getString(R.string.flow_none),14,R.color.liquid_muted),-1,ctx.dp(56)); return }
-         if(first.isEmpty())nodes.cell(ctx.label("＋  "+getString(R.string.liquid_empty),15,R.color.liquid_accent).apply{
-             setBackgroundResource(R.drawable.liquid_panel)
-             action {manage()}
-@@ -248,17 +273,17 @@ class LiquidHome : ToolbarFragment() {
++
+         for(n in first.take(5)){
              val active=n.id==selected?.id
              val row=LinearLayout(ctx).apply {
                  gravity=Gravity.CENTER_VERTICAL
@@ -282,7 +343,7 @@ index 5a2a20d..1f56d3b 100644
          }
      }
      private fun choose(n:ProxyEntity){
-@@ -293,8 +318,10 @@ class LiquidHome : ToolbarFragment() {
+@@ -293,8 +348,10 @@ class LiquidHome : ToolbarFragment() {
      }
      fun renderState(s:BaseService.State){
          if(view==null)return
@@ -295,7 +356,7 @@ index 5a2a20d..1f56d3b 100644
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,6 +333,7 @@ class LiquidHome : ToolbarFragment() {
+@@ -306,6 +363,7 @@ class LiquidHome : ToolbarFragment() {
      fun rates(tx:Long,rx:Long){
          if(view==null || !DataStore.serviceState.connected)return
          val ctx=requireContext()
@@ -353,6 +414,24 @@ index f1e9a80..30766b9 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+index a54a941..c853989 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
+@@ -337,6 +337,13 @@ class MainActivity : ThemedActivity(),
+         updateLiquidControls(page)
+     }
+ 
++    internal fun importFromDashboard(action: Int) {
++        val nodes = ConfigurationFragment()
++        nodes.arguments = android.os.Bundle().apply { putInt("dashboardImport", action) }
++        displayFragment(nodes)
++        syncDock(R.id.nav_configuration)
++    }
++
+     fun displayFragmentWithId(@IdRes id: Int): Boolean {
+         when (id) {
+             R.id.nav_liquid -> displayFragment(LiquidHome())
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ObsidianPlot.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ObsidianPlot.kt
 new file mode 100644
 index 0000000..4d40825
@@ -1305,7 +1384,7 @@ index 717bcbb..3997eca 100644
              android:id="@+id/refresh_layout"
              android:layout_width="match_parent"
 diff --git a/app/src/main/res/layout/layout_backup.xml b/app/src/main/res/layout/layout_backup.xml
-index dee06a9..bc3be7d 100644
+index dee06a9..a13648c 100644
 --- a/app/src/main/res/layout/layout_backup.xml
 +++ b/app/src/main/res/layout/layout_backup.xml
 @@ -19,15 +19,23 @@
@@ -1335,7 +1414,7 @@ index dee06a9..bc3be7d 100644
              <CheckBox
                  android:id="@+id/backup_configurations"
                  android:layout_width="match_parent"
-@@ -52,34 +60,34 @@
+@@ -52,34 +60,35 @@
                  android:text="@string/backup_settings"
                  android:textAppearance="?attr/textAppearanceSubtitle2"
                  android:minHeight="48dp" />
@@ -1385,6 +1464,7 @@ index dee06a9..bc3be7d 100644
 +                    android:layout_width="0dp"
 +                    android:layout_height="wrap_content"
 +                    android:id="@+id/action_share"
++                    android:layout_marginStart="8dp"
 +                    android:minHeight="52dp"
 +                    android:textAllCaps="false"
 +                    android:text="@string/share"
@@ -1396,7 +1476,7 @@ index dee06a9..bc3be7d 100644
          </LinearLayout>
          <LinearLayout
              android:layout_width="match_parent"
-@@ -87,15 +95,15 @@
+@@ -87,15 +96,15 @@
              android:orientation="vertical"
              android:padding="16dp"
              android:background="@drawable/liquid_panel"
@@ -1415,7 +1495,7 @@ index dee06a9..bc3be7d 100644
              <TextView
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
-@@ -103,7 +111,7 @@
+@@ -103,7 +112,7 @@
                  android:textSize="14sp"
                  android:textColor="@color/liquid_muted"
                  android:lineSpacingExtra="3dp"
@@ -1424,7 +1504,7 @@ index dee06a9..bc3be7d 100644
              <com.google.android.material.button.MaterialButton
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
-@@ -113,7 +121,7 @@
+@@ -113,7 +122,7 @@
                  android:text="@string/action_import_file"
                  android:textColor="@color/liquid_accent"
                  app:backgroundTint="@color/liquid_selected"
@@ -1433,7 +1513,7 @@ index dee06a9..bc3be7d 100644
          </LinearLayout>
          <LinearLayout
              android:layout_width="match_parent"
-@@ -121,15 +129,19 @@
+@@ -121,15 +130,19 @@
              android:orientation="vertical"
              android:padding="16dp"
              android:background="@drawable/liquid_panel"
@@ -1456,7 +1536,7 @@ index dee06a9..bc3be7d 100644
              <com.google.android.material.button.MaterialButton
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
-@@ -137,9 +149,9 @@
+@@ -137,9 +150,9 @@
                  android:minHeight="52dp"
                  android:textAllCaps="false"
                  android:text="@string/reset_settings"
@@ -2353,10 +2433,10 @@ index 567418e..a20f650 100644
 +    android:lineSpacingExtra="4dp"
 +    android:textColor="@color/liquid_ink" />
 diff --git a/app/src/main/res/layout/layout_main.xml b/app/src/main/res/layout/layout_main.xml
-index 83fcc8d..ca5a525 100644
+index 83fcc8d..74f2f7c 100644
 --- a/app/src/main/res/layout/layout_main.xml
 +++ b/app/src/main/res/layout/layout_main.xml
-@@ -1,133 +1,130 @@
+@@ -1,133 +1,137 @@
  <?xml version="1.0" encoding="utf-8"?>
 -<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
 +<androidx.drawerlayout.widget.DrawerLayout
@@ -2489,7 +2569,9 @@ index 83fcc8d..ca5a525 100644
 +                android:layout_height="wrap_content"
 +                android:layout_gravity="bottom"
 +                android:nextFocusUp="@+id/fab"
-+                app:backgroundTint="?colorPrimary"
++                app:backgroundTint="@color/liquid_solid"
++                app:fabAlignmentMode="end"
++                app:elevation="1dp"
 +                app:contentInsetStart="0dp"
 +                app:hideOnScroll="true"
 +                app:layout_scrollFlags="enterAlways|scroll">
@@ -2515,27 +2597,32 @@ index 83fcc8d..ca5a525 100644
 -        android:background="@drawable/liquid_dock" android:elevation="4dp" android:padding="5dp"/>
 +                    android:background="?android:attr/selectableItemBackground"
 +                    android:orientation="vertical"
-+                    android:padding="16dp">
-+                    <TextView
++                    android:paddingStart="18dp"
++                    android:paddingEnd="90dp"
++                    android:paddingTop="8dp"
++                    android:paddingBottom="8dp">
++                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
++                        <TextView
 +                        android:id="@+id/tx"
-+                        android:layout_width="wrap_content"
++                        android:layout_width="0dp"
 +                        android:layout_height="wrap_content"
-+                        android:layout_columnWeight="1"
++                        android:layout_weight="1"
 +                        android:layout_gravity="fill_horizontal"
 +                        android:ellipsize="marquee"
 +                        android:singleLine="true"
-+                        android:textColor="?whiteOrTextPrimary"
-+                        android:textSize="14sp" />
++                        android:textColor="@color/liquid_muted"
++                        android:textSize="12sp" />
 +                    <TextView
 +                        android:id="@+id/rx"
-+                        android:layout_width="wrap_content"
++                        android:layout_width="0dp"
 +                        android:layout_height="wrap_content"
-+                        android:layout_columnWeight="1"
++                        android:layout_weight="1"
 +                        android:layout_gravity="fill_horizontal"
 +                        android:ellipsize="marquee"
 +                        android:singleLine="true"
-+                        android:textColor="?whiteOrTextPrimary"
-+                        android:textSize="14sp" />
++                        android:textColor="@color/liquid_muted"
++                        android:textSize="12sp" />
++                    </LinearLayout>
 +                    <TextView
 +                        android:id="@+id/status"
 +                        android:layout_width="wrap_content"
@@ -2543,8 +2630,8 @@ index 83fcc8d..ca5a525 100644
 +                        android:layout_gravity="fill_horizontal"
 +                        android:ellipsize="end"
 +                        android:maxLines="1"
-+                        android:textColor="?whiteOrTextPrimary"
-+                        android:textSize="16sp"
++                        android:textColor="@color/liquid_ink"
++                        android:textSize="14sp"
 +                        tools:text="@string/connection_test_available" />
 +                </LinearLayout>
 +            </io.nekohasekai.sagernet.widget.StatsBar>
@@ -2591,7 +2678,7 @@ index 83fcc8d..ca5a525 100644
          android:layout_width="wrap_content"
          android:layout_height="match_parent"
          android:layout_gravity="start"
-@@ -136,5 +133,4 @@
+@@ -136,5 +140,4 @@
          app:itemShapeFillColor="@color/navigation_item"
          app:itemTextColor="@color/navigation_icon"
          app:menu="@menu/main_drawer_menu" />
@@ -3643,10 +3730,10 @@ index 6f8a06f..2de31fa 100644
  </resources>
 diff --git a/app/src/main/res/values-zh/obsidian.xml b/app/src/main/res/values-zh/obsidian.xml
 new file mode 100644
-index 0000000..016cc94
+index 0000000..4cd3868
 --- /dev/null
 +++ b/app/src/main/res/values-zh/obsidian.xml
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,9 @@
 +<resources>
 +    <string name="obs_find">搜索节点或协议</string>
 +    <string name="obs_lines">匹配行数</string>
@@ -3654,6 +3741,7 @@ index 0000000..016cc94
 +    <string name="obs_quick">快捷访问</string>
 +    <string name="obs_light">黑曜石 · 浅色</string>
 +    <string name="obs_node">查找节点</string>
++    <string name="obs_idle">尚未选择节点</string>
 +</resources>
 diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
 index 43e300e..2de31fa 100644
@@ -3686,10 +3774,10 @@ index 43e300e..2de31fa 100644
  </resources>
 diff --git a/app/src/main/res/values/obsidian.xml b/app/src/main/res/values/obsidian.xml
 new file mode 100644
-index 0000000..727a685
+index 0000000..0432b5b
 --- /dev/null
 +++ b/app/src/main/res/values/obsidian.xml
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,10 @@
 +<resources>
 +    <color name="obs_green">#08796E</color>
 +    <string name="obs_find">Search nodes or protocols</string>
@@ -3698,6 +3786,7 @@ index 0000000..727a685
 +    <string name="obs_quick">Quick access</string>
 +    <string name="obs_light">Obsidian · Light</string>
 +    <string name="obs_node">Find a node</string>
++    <string name="obs_idle">No node selected</string>
 +</resources>
 diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
 index 597cb26..ee0dbb6 100644
