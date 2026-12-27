@@ -1,0 +1,194 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 69818c8..428e219 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -133,6 +133,7 @@
+                 <data android:scheme="trojan-go" />
+                 <data android:scheme="naive+https" />
+                 <data android:scheme="naive+quic" />
++                <data android:scheme="tsubasa" />
+                 <data android:scheme="hysteria" />
+ 
+             </intent-filter>
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt
+index 9f16723..d473560 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt
+@@ -23,6 +23,8 @@ import libcore.BoxInstance
+ import libcore.Libcore
+ import moe.matsuri.nb4a.net.LocalResolverImpl
+ import java.io.File
++import moe.matsuri.nb4a.proxy.config.ConfigBean
++import io.nekohasekai.sagernet.fmt.yamabikoConfig
+ 
+ abstract class BoxInstance(
+     val profile: ProxyEntity
+@@ -120,6 +122,17 @@ abstract class BoxInstance(
+                         processes.start(commands)
+                     }
+ 
++                    bean is ConfigBean && bean.isTsubasa -> {
++                        val binary = File(SagerNet.application.applicationInfo.nativeLibraryDir, "libyamabiko.so")
++                        check(binary.canExecute()) { "Yamabiko unavailable for this ABI" }
++                        val file = File.createTempFile("yamabiko_", ".toml", cacheDir)
++                        cacheFiles.add(file)
++                        file.writeText(bean.yamabikoConfig(port))
++                        val password = org.json.JSONObject(bean.config).getString("password")
++                        processes.start(listOf(binary.absolutePath, "-config", file.absolutePath),
++                            mutableMapOf("TSUBASA_PASSWORD" to password))
++                    }
++
+                     bean is MieruBean -> {
+                         val configFile = File(
+                             cacheDir, "mieru_" + SystemClock.elapsedRealtime() + ".json"
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
+index b975695..dc6d193 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
+@@ -240,7 +240,7 @@ data class ProxyEntity(
+             is WireGuardBean -> false
+             is ShadowTLSBean -> false
+             is NekoBean -> false
+-            is ConfigBean -> false
++            is ConfigBean -> configBean?.isTsubasa == true
+             else -> true
+         }
+     }
+@@ -257,6 +257,7 @@ data class ProxyEntity(
+             is HysteriaBean -> toUri()
+             is TuicBean -> toUri()
+             is AnyTLSBean -> toUri()
++            is ConfigBean -> if (isTsubasa) tsubasaLink() else toUniversalLink()
+             is NekoBean -> ""
+             else -> toUniversalLink()
+         }
+@@ -305,6 +306,7 @@ data class ProxyEntity(
+ 
+     fun needExternal(): Boolean {
+         return when (type) {
++            TYPE_CONFIG -> configBean?.isTsubasa == true
+             TYPE_TROJAN_GO -> true
+             TYPE_MIERU -> true
+             TYPE_NAIVE -> true
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt b/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
+index 8fe0a29..86a1cef 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
+@@ -406,6 +406,7 @@ fun buildConfig(
+ 
+                 // External proxy need a dokodemo-door inbound to forward the traffic
+                 // For external proxy software, their traffic must goes to v2ray-core to use protected fd.
++                if (bean is ConfigBean && bean.isTsubasa) bean.prepareTsubasa()
+                 bean.finalAddress = bean.serverAddress
+                 bean.finalPort = bean.serverPort
+                 if (bean.canMapping() && proxyEntity.needExternal()) {
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/Tsubasa.kt b/app/src/main/java/io/nekohasekai/sagernet/fmt/Tsubasa.kt
+new file mode 100644
+index 0000000..d9a68c9
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/Tsubasa.kt
+@@ -0,0 +1,65 @@
++package io.nekohasekai.sagernet.fmt
++
++import android.net.Uri
++import moe.matsuri.nb4a.proxy.config.ConfigBean
++import org.json.JSONObject
++import java.net.URI
++import java.net.URLDecoder
++
++private fun decodePart(raw: String) = URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
++
++fun parseTsubasa(link: String): ConfigBean {
++    val uri = URI(link)
++    require(uri.scheme == "tsubasa" && uri.rawPath in listOf("", "/"))
++    val host = requireNotNull(uri.host).removeSurrounding("[", "]")
++    val password = decodePart(requireNotNull(uri.rawUserInfo))
++    require(password.isNotBlank() && '\u0000' !in password && uri.port in 1..65535)
++    val options = mutableMapOf<String, String>()
++    uri.rawQuery?.takeIf { it.isNotEmpty() }?.split("&")?.forEach {
++        val key = decodePart(it.substringBefore("="))
++        require(key in setOf("transport", "obfs") && key !in options)
++        options[key] = decodePart(it.substringAfter("=", "")).lowercase()
++    }
++    require((options["transport"] ?: "udp") == "udp")
++    val mode = options["obfs"] ?: "none"
++    require(mode in setOf("none", "tls"))
++    return ConfigBean().apply {
++        type = 1
++        name = decodePart(uri.rawFragment.orEmpty()).ifBlank { host }
++        serverAddress = host
++        serverPort = uri.port
++        config = JSONObject().put("type", "tsubasa").put("server", host)
++            .put("server_port", uri.port).put("password", password).put("obfs", mode).toString()
++    }
++}
++
++fun ConfigBean.tsubasaLink(): String {
++    val json = JSONObject(config)
++    val host = json.getString("server").let { if (':' in it) "[$it]" else it }
++    return "tsubasa://${Uri.encode(json.getString("password"))}@$host:${json.getInt("server_port")}" +
++        "?transport=udp&obfs=${json.optString("obfs", "none")}#${Uri.encode(name.orEmpty())}"
++}
++
++fun ConfigBean.prepareTsubasa() {
++    val validated = parseTsubasa(tsubasaLink())
++    serverAddress = validated.serverAddress
++    serverPort = validated.serverPort
++}
++
++fun ConfigBean.yamabikoConfig(port: Int): String {
++    require(finalAddress == "127.0.0.1" && finalPort in 1..65535)
++    val mode = JSONObject(config).optString("obfs", "none")
++    require(mode == "none" || mode == "tls")
++    return """
++        server = "127.0.0.1:$finalPort"
++        socks-listen = "127.0.0.1:$port"
++        transport = "udp"
++        [obfs]
++        enabled = ${mode == "tls"}
++        prefix = "$mode"
++        [fec]
++        enabled = true
++        [streams]
++        tcp = true
++    """.trimIndent()
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt b/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt
+index 6c0f8f4..7edc887 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt
+@@ -210,6 +210,9 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
+             }.onFailure {
+                 Logs.w(it)
+             }
++        } else if (startsWith("tsubasa://")) {
++            runCatching { io.nekohasekai.sagernet.fmt.parseTsubasa(this) }
++                .onSuccess { entities.add(it) }
+         } else if (startsWith("anytls://")) {
+             Logs.d("Try parse anytls link: $this")
+             runCatching {
+diff --git a/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java b/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java
+index df436de..5f50b1e 100644
+--- a/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java
++++ b/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java
+@@ -49,7 +49,20 @@ public class ConfigBean extends InternalBean {
+         }
+     }
+ 
++    public boolean isTsubasa() {
++        if (!Integer.valueOf(1).equals(type) || config == null || !config.contains("tsubasa")) return false;
++        try {
++            return "tsubasa".equals(new org.json.JSONObject(config).optString("type"));
++        } catch (org.json.JSONException ignored) {
++            return false;
++        }
++    }
++
++    @Override
++    public boolean canMapping() { return isTsubasa(); }
++
+     public String displayType() {
++        if (isTsubasa()) return "Tsubasa";
+         if (type != null && type == 1 && JavaUtil.isNotBlank(config)) {
+             try {
+                 JsonObject json = JavaUtil.gson.fromJson(config, JsonObject.class);
