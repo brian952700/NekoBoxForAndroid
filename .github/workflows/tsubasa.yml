@@ -107,13 +107,17 @@ jobs:
             sleep 4
           done
           adb shell getprop sys.boot_completed | grep -q 1
-          adb shell wm size 1080x2280
-          adb shell wm density 420
+          sleep 20
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell wm size 864x1824
+          adb shell wm density 336
           adb shell input keyevent 82
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install -g dist/NekoBox-Liquid-Tsubasa-x86_64.apk
           adb shell am start -W -n moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity
+          sleep 6
           mkdir screens
           python3 - <<'PY'
           import subprocess as sp, time, re, xml.etree.ElementTree as ET
@@ -127,7 +131,15 @@ jobs:
               adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
           def check(label):
               root=tree()
-              for _ in range(3):
+              for _ in range(6):
+                  if any('Quickstep' in n.get('text','') or 'System UI isn' in n.get('text','') for n in root.iter('node')):
+                      wait=next((n for n in root.iter('node') if n.get('text')=='Wait'),None)
+                      if wait is not None:
+                          tap(wait)
+                          time.sleep(3)
+                          adb('shell','am','start','-W','-n','moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity')
+                          root=tree()
+                          continue
                   ok=next((n for n in root.iter('node') if n.get('resource-id')=='android:id/button1'),None)
                   if ok is None: break
                   tap(ok)
