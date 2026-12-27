@@ -58,20 +58,41 @@ jobs:
           name: NekoBox-Liquid-Tsubasa
           path: dist/*.apk
 
+  smoke:
+    runs-on: ubuntu-24.04
+    needs: build
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoBox-Liquid-Tsubasa
+          path: dist
       - name: Verify UI on an ephemeral Android emulator
         timeout-minutes: 12
         run: |
           set -e
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" > /tmp/sdk.log
-          echo no | avdmanager create avd --name liquid --package "system-images;android-35;google_apis;x86_64"
-          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$USER:rw" /dev/kvm; fi
-          emulator -avd liquid -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 >/tmp/emu.log 2>&1 &
-          trap 'adb logcat -b crash -d || true; adb emu kill || true; tail -20 /tmp/emu.log' EXIT
-          timeout 270 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do sleep 4; done'
+          sdkmanager "platform-tools" "emulator" "system-images;android-35;default;x86_64" > /tmp/sdk.log
+          echo no | avdmanager create avd --name liquid --package "system-images;android-35;default;x86_64"
+          if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
+          df -h /tmp
+          adb start-server
+          emulator -accel-check
+          emulator -list-avds
+          emulator -avd liquid -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none -memory 2048 -partition-size 2048 >/tmp/emu.log 2>&1 &
+          pid=$!
+          trap 'tail -35 /tmp/emu.log; timeout 5 adb logcat -b crash -d || true; timeout 4 adb emu kill || true' EXIT
+          for i in {1..65}; do
+            kill -0 "$pid" || exit 1
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            if ((i % 6 == 1)); then tail -4 /tmp/emu.log; adb devices; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
           adb shell wm size 1080x2280
           adb shell wm density 420
           adb shell input keyevent 82
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
           adb install -g dist/NekoBox-Liquid-Tsubasa-x86_64.apk
           adb shell am start -W -n moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity
           mkdir screens
@@ -99,7 +120,7 @@ jobs:
               return root
           root=check('Home')
           for page in ['Nodes','Routes','Settings','Home']:
-              tap(next(n for n in root.iter('node') if n.get('text')==page))
+              tap(next(n for n in root.iter('node') if n.get('text')==page and n.get('clickable')=='true'))
               root=check(page)
               assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
           tap(next(n for n in root.iter('node') if n.get('content-desc')=='Switch light / dark mode'))
