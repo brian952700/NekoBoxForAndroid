@@ -1,9 +1,16 @@
 name: Tsubasa Preview
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      test_run:
+        description: 'Optional existing Liquid run ID for UI testing only'
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
   build:
+    if: inputs.test_run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -61,18 +68,30 @@ jobs:
   smoke:
     runs-on: ubuntu-24.04
     needs: build
+    if: always() && !cancelled() && (needs.build.result == 'success' || inputs.test_run != '')
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: NekoBox-Liquid-Tsubasa
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.test_run || github.run_id }}
       - name: Verify UI on an ephemeral Android emulator
         timeout-minutes: 12
         run: |
           set -e
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager "platform-tools" "emulator" "system-images;android-35;default;x86_64" > /tmp/sdk.log
-          echo no | avdmanager create avd --name liquid --package "system-images;android-35;default;x86_64"
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -f -n liquid -k "system-images;android-35;default;x86_64" --device pixel_6 --path "$ANDROID_AVD_HOME/liquid.avd" <<< no
+          test -f "$ANDROID_AVD_HOME/liquid.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/liquid.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/liquid.ini"
           if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
           df -h /tmp
           adb start-server
