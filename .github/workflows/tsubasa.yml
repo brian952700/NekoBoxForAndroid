@@ -173,11 +173,20 @@ jobs:
               hit(root,'All tools')
               drawer=tree()
               print('Drawer', [n.get('text') for n in drawer.iter('node') if n.get('text')],flush=True)
-              hit(drawer,label)
+              tap(next(n for n in drawer.iter('node') if n.get('text')==label))
               root=check(label)
+              if label=='About':
+                  assert any('obsidian.' in n.get('text','') for n in root.iter('node'))
               if label=='Tools':
                   hit(root,'Backup')
                   root=check('Backup')
+              if label=='Group':
+                  hit(root,'New group')
+                  editor=tree()
+                  assert any('GroupSettingsActivity' in line for line in adb('shell','dumpsys','activity','activities').decode().splitlines())
+                  open('screens/GroupEditor.png','wb').write(adb('exec-out','screencap','-p'))
+                  adb('shell','input','keyevent','KEYCODE_BACK')
+                  root=check('GroupReturn')
               hit(root,'Home')
               root=check('Home')
           PY
