@@ -30,8 +30,9 @@ jobs:
           git apply --whitespace=error android114.patch
           git apply --whitespace=error liquid.patch
           git apply --whitespace=error flow.patch
+          git apply --whitespace=error obsidian.patch
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=1.4.2-liquid.3.$GITHUB_RUN_NUMBER/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=1.4.2-obsidian.$GITHUB_RUN_NUMBER/" nb4a.properties
           bash yamabiko.sh
       - name: Identify native sources
         id: native
@@ -122,6 +123,7 @@ jobs:
           adb shell input keyevent 82
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
+          adb shell cmd uimode night yes
           adb install -g dist/NekoBox-Liquid-Tsubasa-x86_64.apk
           adb shell am start -W -n moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity
           sleep 6
@@ -161,8 +163,10 @@ jobs:
               tap(next(n for n in root.iter('node') if n.get('text')==page and n.get('clickable')=='true'))
               root=check(page)
               assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
-          tap(next(n for n in root.iter('node') if n.get('content-desc')=='Switch light / dark mode'))
-          root=check('Theme')
+          assert not any(n.get('content-desc')=='Switch light / dark mode' for n in root.iter('node'))
+          assert any(n.get('text')=='Obsidian' for n in root.iter('node'))
+          adb('shell','cmd','uimode','night','no')
+          root=check('Light')
           def hit(root,label):
               tap(next(n for n in root.iter('node') if label.lower() in [n.get('text','').lower(),n.get('content-desc','').lower()]))
           for label in ['Group','Tools','Logs','About']:
