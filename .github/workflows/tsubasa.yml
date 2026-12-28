@@ -160,11 +160,15 @@ jobs:
               return root
           root=check('Home')
           assert any(n.get('text')=='Select node' for n in root.iter('node'))
-          assert any(n.get('text')=='Scan QR' for n in root.iter('node'))
+          scan=next(n for n in root.iter('node') if n.get('text')=='Scan QR')
+          left,_,right,_=map(int,re.findall(r'\d+',scan.get('bounds')))
+          assert right-left>=864*0.88, scan.attrib
           for page in ['Nodes','Routes','Settings','Home']:
               tap(next(n for n in root.iter('node') if n.get('text')==page and n.get('clickable')=='true'))
               root=check(page)
               assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
+              if page=='Nodes':
+                  assert any('No nodes in this group' in n.get('text','') for n in root.iter('node'))
               if page=='Settings':
                   tap(next(n for n in root.iter('node') if n.get('content-desc')=='Jump to section'))
                   index=tree()
