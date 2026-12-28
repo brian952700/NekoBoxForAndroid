@@ -18,7 +18,7 @@ index f52d899..54256f2 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..bb30ae7 100644
+index 8fc502e..30e1a78 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 @@ -172,6 +172,14 @@ class ConfigurationFragment @JvmOverloads constructor(
@@ -52,7 +52,27 @@ index 8fc502e..bb30ae7 100644
              toolbar.setNavigationOnClickListener {
                  requireActivity().finish()
              }
-@@ -953,7 +963,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -911,6 +921,14 @@ class ConfigurationFragment @JvmOverloads constructor(
+         ProfileManager.Listener,
+         GroupManager.Listener {
+ 
++        // An empty default group is removed from the pager. In that case there is
++        // no child fragment to render the list's empty or search state.
++        private fun updateGroupHint() {
++            val message = this@ConfigurationFragment.view?.findViewById<TextView>(R.id.obs_no_groups) ?: return
++            message.setText(if (select) R.string.obs_empty_selection else R.string.obs_empty_nodes)
++            message.visibility = if (groupList.isEmpty()) View.VISIBLE else View.GONE
++        }
++
+         var selectedGroupIndex = 0
+         var groupList: ArrayList<ProxyGroup> = ArrayList()
+         var groupFragments: HashMap<Long, GroupFragment> = HashMap()
+@@ -949,11 +967,12 @@ class ConfigurationFragment @JvmOverloads constructor(
+                 if (runFunc != null) {
+                     runFunc {
+                         groupList = newGroupList
++                        updateGroupHint()
+                         notifyDataSetChanged()
                          if (set) groupPager.setCurrentItem(selectedGroupIndex, false)
                          val hideTab = groupList.size < 2
                          tabLayout.isGone = hideTab
@@ -61,7 +81,23 @@ index 8fc502e..bb30ae7 100644
                          if (!select) {
                              groupPager.registerOnPageChangeCallback(updateSelectedCallback)
                          }
-@@ -1051,7 +1061,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -991,6 +1010,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+         override suspend fun groupAdd(group: ProxyGroup) {
+             tabLayout.post {
+                 groupList.add(group)
++                updateGroupHint()
+ 
+                 if (groupList.any { !it.ungrouped }) tabLayout.post {
+                     tabLayout.visibility = View.VISIBLE
+@@ -1007,6 +1027,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+ 
+             tabLayout.post {
+                 groupList.removeAt(index)
++                updateGroupHint()
+                 notifyItemRemoved(index)
+             }
+         }
+@@ -1051,7 +1072,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              container: ViewGroup?,
              savedInstanceState: Bundle?,
          ): View {
@@ -70,7 +106,7 @@ index 8fc502e..bb30ae7 100644
          }
  
          lateinit var undoManager: UndoSnackbarManager<ProxyEntity>
-@@ -1081,6 +1091,33 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1081,6 +1102,33 @@ class ConfigurationFragment @JvmOverloads constructor(
  
          lateinit var layoutManager: LinearLayoutManager
          lateinit var configurationListView: RecyclerView
@@ -104,7 +140,7 @@ index 8fc502e..bb30ae7 100644
  
          val select by lazy {
              try {
-@@ -1171,6 +1208,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1171,6 +1219,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              ProfileManager.addListener(adapter!!)
              GroupManager.addListener(adapter!!)
              configurationListView.adapter = adapter
@@ -112,7 +148,7 @@ index 8fc502e..bb30ae7 100644
              configurationListView.setItemViewCacheSize(20)
  
              if (!select) {
-@@ -1282,7 +1320,11 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1282,7 +1331,11 @@ class ConfigurationFragment @JvmOverloads constructor(
  
              private val updated = HashSet<ProxyEntity>()
  
@@ -124,7 +160,7 @@ index 8fc502e..bb30ae7 100644
                  if (name.isEmpty()) {
                      reloadProfiles()
                      return
-@@ -1457,6 +1499,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1457,6 +1510,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
  
                  configurationListView.post {
@@ -132,7 +168,7 @@ index 8fc502e..bb30ae7 100644
                      configurationIdList.clear()
                      configurationIdList.addAll(newProfileIds)
                      notifyDataSetChanged()
-@@ -1536,7 +1579,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1536,7 +1590,7 @@ class ConfigurationFragment @JvmOverloads constructor(
  
                  profileName.text = proxyEntity.displayName()
                  profileType.text = proxyEntity.displayType()
@@ -141,7 +177,7 @@ index 8fc502e..bb30ae7 100644
  
                  var rx = proxyEntity.rx
                  var tx = proxyEntity.tx
-@@ -1579,7 +1622,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1579,7 +1633,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                      }
                  } else if (proxyEntity.status == 1) {
                      profileStatus.text = getString(R.string.available, proxyEntity.ping)
@@ -3012,10 +3048,10 @@ index c78a303..21064b0 100644
      </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
 diff --git a/app/src/main/res/layout/layout_group_list.xml b/app/src/main/res/layout/layout_group_list.xml
-index 45c0f65..809be1a 100644
+index 45c0f65..cf45773 100644
 --- a/app/src/main/res/layout/layout_group_list.xml
 +++ b/app/src/main/res/layout/layout_group_list.xml
-@@ -11,111 +11,68 @@
+@@ -11,111 +11,73 @@
          layout="@layout/layout_appbar"
          android:layout_width="match_parent"
          android:layout_height="wrap_content" />
@@ -3155,12 +3191,19 @@ index 45c0f65..809be1a 100644
 -        android:layout_marginEnd="12dp"
 -        android:layout_marginTop="6dp"
 -        android:layout_marginBottom="6dp" />
-     <androidx.viewpager2.widget.ViewPager2
-         android:id="@+id/group_pager"
+-    <androidx.viewpager2.widget.ViewPager2
+-        android:id="@+id/group_pager"
++    <FrameLayout
          android:layout_width="match_parent"
 -        android:layout_height="match_parent" />
 +        android:layout_height="0dp"
-+        android:layout_weight="1" />
++        android:layout_weight="1">
++        <androidx.viewpager2.widget.ViewPager2
++            android:id="@+id/group_pager"
++            android:layout_width="match_parent"
++            android:layout_height="match_parent" />
++        <TextView style="@style/ObsEmptyNodes" android:id="@+id/obs_no_groups" />
++    </FrameLayout>
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_icon_list_item_2.xml b/app/src/main/res/layout/layout_icon_list_item_2.xml
 index b493eca..372d9ec 100644
@@ -4098,10 +4141,10 @@ index 498f983..470ca02 100644
      </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
 diff --git a/app/src/main/res/layout/layout_profile_list.xml b/app/src/main/res/layout/layout_profile_list.xml
-index 07329f7..0959b6a 100644
+index 07329f7..30bcb37 100644
 --- a/app/src/main/res/layout/layout_profile_list.xml
 +++ b/app/src/main/res/layout/layout_profile_list.xml
-@@ -1,18 +1,42 @@
+@@ -1,18 +1,27 @@
  <?xml version="1.0" encoding="utf-8"?>
 -<com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView xmlns:android="http://schemas.android.com/apk/res/android"
 -    xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -4144,22 +4187,7 @@ index 07329f7..0959b6a 100644
 +        tools:listitem="@layout/layout_profile"
 +        android:background="@color/liquid_solid" />
 +
-+    <TextView
-+        android:id="@+id/obs_empty_nodes"
-+        android:layout_width="match_parent"
-+        android:layout_height="wrap_content"
-+        android:layout_gravity="center"
-+        android:layout_marginStart="32dp"
-+        android:layout_marginEnd="32dp"
-+        android:layout_marginBottom="52dp"
-+        android:gravity="center"
-+        android:drawableTop="@drawable/obs_ic_nodes"
-+        android:drawablePadding="12dp"
-+        android:lineSpacingExtra="3dp"
-+        android:textColor="@color/liquid_muted"
-+        android:textSize="14sp"
-+        android:accessibilityLiveRegion="polite"
-+        android:visibility="gone" />
++    <TextView style="@style/ObsEmptyNodes" android:id="@+id/obs_empty_nodes" />
 +</FrameLayout>
 diff --git a/app/src/main/res/layout/layout_progress.xml b/app/src/main/res/layout/layout_progress.xml
 index 14c3a99..f43363b 100644
@@ -4946,10 +4974,10 @@ index 43e300e..2de31fa 100644
  </resources>
 diff --git a/app/src/main/res/values/obs_components.xml b/app/src/main/res/values/obs_components.xml
 new file mode 100644
-index 0000000..b93a384
+index 0000000..7f4dffa
 --- /dev/null
 +++ b/app/src/main/res/values/obs_components.xml
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,53 @@
 +<resources>
 +    <!-- Android implementation values; keep touch bounds independent of icon size. -->
 +    <dimen name="obs_gutter">16dp</dimen>
@@ -4985,6 +5013,22 @@ index 0000000..b93a384
 +        <item name="android:letterSpacing">0</item>
 +        <item name="android:textSize">14sp</item>
 +        <item name="android:fontFamily">sans-serif-medium</item>
++    </style>
++    <style name="ObsEmptyNodes">
++        <item name="android:layout_width">match_parent</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:layout_gravity">center</item>
++        <item name="android:layout_marginStart">32dp</item>
++        <item name="android:layout_marginEnd">32dp</item>
++        <item name="android:layout_marginBottom">52dp</item>
++        <item name="android:gravity">center</item>
++        <item name="android:drawableTop">@drawable/obs_ic_nodes</item>
++        <item name="android:drawablePadding">12dp</item>
++        <item name="android:lineSpacingExtra">3dp</item>
++        <item name="android:textColor">@color/liquid_muted</item>
++        <item name="android:textSize">14sp</item>
++        <item name="android:accessibilityLiveRegion">polite</item>
++        <item name="android:visibility">gone</item>
 +    </style>
 +</resources>
 diff --git a/app/src/main/res/values/obsidian.xml b/app/src/main/res/values/obsidian.xml
