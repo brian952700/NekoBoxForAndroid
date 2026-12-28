@@ -443,11 +443,90 @@ index e6d5c01..bd74cc9 100644
          if (activity == null) {
              listenerDisabled = true
              return scrollRange
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
+index bc05b22..812b289 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
+@@ -43,8 +43,13 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
+ 
+         val binding = LayoutAboutBinding.bind(view)
+         binding.flowVersion.text = BuildConfig.VERSION_NAME
++        val expanded = savedInstanceState?.getBoolean("licenseExpanded") == true
++        binding.license.visibility = if (expanded) View.VISIBLE else View.GONE
++        binding.flowLicense.setText(if (expanded) R.string.flow_hide else R.string.flow_help)
++        binding.flowLicense.isSelected = expanded
+         binding.flowLicense.setOnClickListener {
+             val expand = binding.license.visibility != View.VISIBLE
++            binding.flowLicense.isSelected = expand
+             binding.license.visibility = if (expand) View.VISIBLE else View.GONE
+             binding.flowLicense.setText(if (expand) R.string.flow_hide else R.string.flow_help)
+         }
+@@ -65,6 +70,11 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
+         }
+     }
+ 
++    override fun onSaveInstanceState(outState: Bundle) {
++        outState.putBoolean("licenseExpanded", view?.findViewById<View>(R.id.license)?.visibility == View.VISIBLE)
++        super.onSaveInstanceState(outState)
++    }
++
+     class AboutContent : MaterialAboutFragment() {
+ 
+         val requestIgnoreBatteryOptimizations = registerForActivityResult(
+@@ -112,7 +122,6 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
+                                 .icon(R.drawable.ic_baseline_layers_24)
+                                 .text(getString(R.string.version_x, "sing-box"))
+                                 .subText(Libcore.versionBox())
+-                                .setOnClickAction { }
+                                 .build())
+                         .addItem(
+                             MaterialAboutActionItem.Builder()
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt
+index 7f38924..e6e1210 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt
+@@ -68,6 +68,7 @@ class AppListActivity : ThemedActivity() {
+         private lateinit var item: ProxiedApp
+ 
+         init {
++            binding.root.describeAppSwitch(binding.itemcheck)
+             binding.root.setOnClickListener(this)
+         }
+ 
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AppManagerActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AppManagerActivity.kt
+index effbc58..c03af92 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/AppManagerActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AppManagerActivity.kt
+@@ -76,6 +76,7 @@ class AppManagerActivity : ThemedActivity() {
+         private lateinit var item: ProxiedApp
+ 
+         init {
++            binding.root.describeAppSwitch(binding.itemcheck)
+             binding.root.setOnClickListener(this)
+         }
+ 
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
-index f52d899..54256f2 100644
+index f52d899..4126f65 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
-@@ -94,6 +94,7 @@ class AssetsActivity : ThemedActivity() {
+@@ -4,6 +4,7 @@ import android.os.Bundle
+ import android.provider.OpenableColumns
+ import android.text.format.DateFormat
+ import android.view.Menu
++import android.view.View
+ import android.view.MenuItem
+ import android.view.ViewGroup
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -37,6 +38,8 @@ class AssetsActivity : ThemedActivity() {
+         val binding = LayoutAssetsBinding.inflate(layoutInflater)
+         layout = binding
+         setContentView(binding.root)
++        binding.root.describeCommands()
++        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.root, io.nekohasekai.sagernet.widget.ListListener)
+ 
+         setSupportActionBar(findViewById(R.id.toolbar))
+         supportActionBar?.apply {
+@@ -94,6 +97,7 @@ class AssetsActivity : ThemedActivity() {
  
      override fun onCreateOptionsMenu(menu: Menu): Boolean {
          menuInflater.inflate(R.menu.import_asset_menu, menu)
@@ -455,7 +534,33 @@ index f52d899..54256f2 100644
          return true
      }
  
-@@ -364,4 +365,4 @@ class AssetsActivity : ThemedActivity() {
+@@ -209,6 +213,16 @@ class AssetsActivity : ThemedActivity() {
+             this.file = file
+ 
+             binding.assetName.text = file.name
++            binding.rulesUpdate.nameAction(R.string.group_update, file.name)
++            binding.removeAsset.nameAction(R.string.delete, file.name)
++            binding.removeAsset.visibility = if (bindingAdapterPosition >= 2) View.VISIBLE else View.GONE
++            binding.removeAsset.setOnClickListener {
++                val pos = bindingAdapterPosition
++                if (pos >= 2 && adapter.assets.getOrNull(pos) == file) {
++                    adapter.remove(pos)
++                    undoManager.remove(pos to file)
++                }
++            }
+             val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")
+ 
+             val localVersion = if (file.isFile) {
+@@ -228,7 +242,7 @@ class AssetsActivity : ThemedActivity() {
+ 
+             binding.assetStatus.text = getString(R.string.route_asset_status, localVersion)
+ 
+-            binding.rulesUpdate.isInvisible = file.name !in assetNames
++            binding.rulesUpdate.visibility = if (file.name in assetNames) View.VISIBLE else View.GONE
+             binding.rulesUpdate.setOnClickListener {
+                 updating.incrementAndGet()
+                 layout.refreshLayout.isEnabled = false
+@@ -364,4 +378,4 @@ class AssetsActivity : ThemedActivity() {
              )
          )
      }
@@ -463,7 +568,7 @@ index f52d899..54256f2 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..b45ab8e 100644
+index 8fc502e..153f522 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 @@ -172,6 +172,14 @@ class ConfigurationFragment @JvmOverloads constructor(
@@ -499,6 +604,29 @@ index 8fc502e..b45ab8e 100644
              toolbar.setNavigationOnClickListener {
                  requireActivity().finish()
              }
+@@ -656,19 +667,19 @@ class ConfigurationFragment @JvmOverloads constructor(
+ 
+                     1 -> {
+                         profileStatusText = getString(R.string.available, profile.ping)
+-                        profileStatusColor = context.getColour(R.color.material_green_500)
++                        profileStatusColor = context.getColour(R.color.obs_green)
+                     }
+ 
+                     2 -> {
+                         profileStatusText = profile.error
+-                        profileStatusColor = context.getColour(R.color.material_red_500)
++                        profileStatusColor = context.getColour(R.color.obs_danger)
+                     }
+ 
+                     3 -> {
+                         val err = profile.error ?: ""
+                         val msg = Protocols.genFriendlyMsg(err)
+                         profileStatusText = if (msg != err) msg else getString(R.string.unavailable)
+-                        profileStatusColor = context.getColour(R.color.material_red_500)
++                        profileStatusColor = context.getColour(R.color.obs_danger)
+                     }
+                 }
+ 
 @@ -911,6 +922,14 @@ class ConfigurationFragment @JvmOverloads constructor(
          ProfileManager.Listener,
          GroupManager.Listener {
@@ -615,26 +743,128 @@ index 8fc502e..b45ab8e 100644
                      configurationIdList.clear()
                      configurationIdList.addAll(newProfileIds)
                      notifyDataSetChanged()
-@@ -1536,7 +1591,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1493,6 +1548,8 @@ class ConfigurationFragment @JvmOverloads constructor(
+             val shareButton: ImageView = view.findViewById(R.id.shareIcon)
+             val removeButton: ImageView = view.findViewById(R.id.remove)
+ 
++            init { view.adaptProfileRow() }
++
+             fun bind(proxyEntity: ProxyEntity, trafficData: TrafficData? = null) {
+                 val pf = parentFragment as? ConfigurationFragment ?: return
+ 
+@@ -1512,7 +1569,10 @@ class ConfigurationFragment @JvmOverloads constructor(
+                                 lastSelected = DataStore.selectedProxy
+                                 DataStore.selectedProxy = proxyEntity.id
+                                 onMainDispatcher {
+-                                    selectedView.visibility = View.VISIBLE
++                                    if (entity.id == proxyEntity.id) {
++                                        view.isSelected = true
++                                        selectedView.visibility = View.VISIBLE
++                                    }
+                                 }
+                             }
+ 
+@@ -1535,8 +1595,11 @@ class ConfigurationFragment @JvmOverloads constructor(
+                 }
  
                  profileName.text = proxyEntity.displayName()
++                editButton.nameAction(R.string.edit, profileName.text)
++                shareLayout.nameAction(R.string.share, profileName.text)
++                removeButton.nameAction(R.string.delete, profileName.text)
                  profileType.text = proxyEntity.displayType()
 -                profileType.setTextColor(requireContext().getProtocolColor(proxyEntity.type))
 +                profileType.setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.liquid_muted))
  
                  var rx = proxyEntity.rx
                  var tx = proxyEntity.tx
-@@ -1579,7 +1634,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1557,15 +1620,13 @@ class ConfigurationFragment @JvmOverloads constructor(
+                 }
+ 
+                 var address = proxyEntity.displayAddress()
+-                if (showTraffic && address.length >= 30) {
+-                    address = address.substring(0, 27) + "..."
+-                }
+ 
+                 if (proxyEntity.requireBean().name.isBlank() || !pf.alwaysShowAddress) {
+                     address = ""
+                 }
+ 
+                 profileAddress.text = address
++                profileAddress.isVisible = address.isNotBlank()
+                 (trafficText.parent as View).isGone =
+                     (!showTraffic || proxyEntity.status <= 0) && address.isBlank()
+ 
+@@ -1573,15 +1634,15 @@ class ConfigurationFragment @JvmOverloads constructor(
+                     if (showTraffic) {
+                         profileStatus.text = trafficText.text
+                         profileStatus.setTextColor(requireContext().getColorAttr(android.R.attr.textColorSecondary))
+-                        trafficText.text = ""
++                        trafficText.isVisible = false
+                     } else {
+                         profileStatus.text = ""
                      }
                  } else if (proxyEntity.status == 1) {
                      profileStatus.text = getString(R.string.available, proxyEntity.ping)
 -                    profileStatus.setTextColor(requireContext().getColour(R.color.material_green_500))
 +                    profileStatus.setTextColor(requireContext().getColour(R.color.obs_green))
                  } else {
-                     profileStatus.setTextColor(requireContext().getColour(R.color.material_red_500))
+-                    profileStatus.setTextColor(requireContext().getColour(R.color.material_red_500))
++                    profileStatus.setTextColor(requireContext().getColour(R.color.obs_danger))
                      if (proxyEntity.status == 2) {
+                         profileStatus.text = proxyEntity.error
+                     }
+@@ -1597,6 +1658,12 @@ class ConfigurationFragment @JvmOverloads constructor(
+                 } else {
+                     profileStatus.setOnClickListener(null)
+                 }
++                val details = proxyEntity.status == 3
++                profileStatus.isVisible = profileStatus.text.isNotBlank()
++                profileStatus.isClickable = details
++                profileStatus.isFocusable = details
++                profileStatus.minimumHeight = if (details) view.resources.getDimensionPixelSize(R.dimen.obs_target) else 0
++                profileStatus.setBackgroundResource(if (details) R.drawable.flow_touch else 0)
+ 
+                 editButton.setOnClickListener {
+                     it.context.startActivity(
+@@ -1628,6 +1695,10 @@ class ConfigurationFragment @JvmOverloads constructor(
+                     val started =
+                         selected && DataStore.serviceState.started && DataStore.currentProfile == proxyEntity.id
+                     onMainDispatcher {
++                        if (entity.id != proxyEntity.id) return@onMainDispatcher
++                        view.isSelected = selected
++                        editButton.alpha = if (started) 0.42f else 1f
++                        removeButton.alpha = editButton.alpha
+                         editButton.isEnabled = !started
+                         removeButton.isEnabled = !started
+                         selectedView.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+@@ -1655,15 +1726,24 @@ class ConfigurationFragment @JvmOverloads constructor(
+                             popup.menu.removeItem(R.id.action_group_configuration)
+                         }
+ 
++                        adapter?.let { list ->
++                            addRowActions(popup.menu, 0, {
++                                isEnabled && !list.filtering && entity.id == proxyEntity.id
++                            }, { from, to ->
++                                list.move(from, to)
++                                list.commitMove()
++                            })
++                        }
+                         popup.setOnMenuItemClickListener(this@ConfigurationHolder)
+                         popup.show()
+                     }
+ 
+                     if (!(select || proxyEntity.type == ProxyEntity.TYPE_CHAIN)) {
+                         onMainDispatcher {
++                            if (entity.id != proxyEntity.id) return@onMainDispatcher
+                             shareLayer.setBackgroundColor(Color.TRANSPARENT)
+                             shareButton.setImageResource(R.drawable.ic_social_share)
+-                            shareButton.setColorFilter(Color.GRAY)
++                            shareButton.setColorFilter(view.context.getColour(R.color.liquid_muted))
+                             shareButton.isVisible = true
+ 
+                             shareLayout.setOnClickListener {
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
-index 8a6160d..2d5010a 100644
+index 8a6160d..b99ff52 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 @@ -49,6 +49,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
@@ -647,7 +877,39 @@ index 8a6160d..2d5010a 100644
          view.findViewById<View>(R.id.flow_create).setOnClickListener { toolbar.menu.findItem(R.id.action_new_group)?.let { onMenuItemClick(it) } }
          view.findViewById<View>(R.id.flow_update).setOnClickListener { toolbar.menu.findItem(R.id.action_update_all)?.let { onMenuItemClick(it) } }
  
-@@ -546,4 +549,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -383,11 +386,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+         fun bind(group: ProxyGroup) {
+             proxyGroup = group
+ 
+-            itemView.setOnClickListener { }
++            itemView.setOnClickListener { optionsButton.performClick() }
+ 
+             editButton.isGone = proxyGroup.ungrouped
+             updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
+             groupName.text = proxyGroup.displayName()
++            editButton.nameAction(R.string.edit, groupName.text)
++            optionsButton.nameAction(R.string.group_settings, groupName.text)
++            updateButton.nameAction(R.string.group_update, groupName.text)
+ 
+             editButton.setOnClickListener {
+                 startActivity(Intent(it.context, GroupSettingsActivity::class.java).apply {
+@@ -408,6 +414,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+                 if (proxyGroup.type != GroupType.SUBSCRIPTION) {
+                     popup.menu.removeItem(R.id.action_share_subscription)
+                 }
++                addRowActions(popup.menu, 0, {
++                    proxyGroup.id == group.id && !proxyGroup.ungrouped && group.id !in GroupUpdater.updating
++                }, { from, to ->
++                    groupAdapter.move(from, to)
++                    groupAdapter.commitMove()
++                }, { pos ->
++                    groupAdapter.remove(pos)
++                    undoManager.remove(pos to group)
++                })
+                 popup.setOnMenuItemClickListener(this)
+                 popup.show()
+             }
+@@ -546,4 +561,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          }
      }
  
@@ -655,10 +917,10 @@ index 8a6160d..2d5010a 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-index 6e3a39e..3ab25ad 100644
+index 6e3a39e..f477f3a 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-@@ -1,77 +1,148 @@
+@@ -1,77 +1,164 @@
  package io.nekohasekai.sagernet.ui
  
  import android.annotation.SuppressLint
@@ -692,6 +954,19 @@ index 6e3a39e..3ab25ad 100644
  
  abstract class IndexedPreferences : PreferenceFragmentCompat() {
 +    private var releaseIndex: (() -> Unit)? = null
++
++    override fun onDisplayPreferenceDialog(preference: Preference) {
++        if (preference is androidx.preference.EditTextPreference &&
++            preference.dialogLayoutResource == R.layout.layout_password_dialog) {
++            // This layout is shared by UUID, passphrase, PSK and password fields.
++            preference.setOnBindEditTextListener { field ->
++                field.rootView.findViewById<com.google.android.material.textfield.TextInputLayout>(
++                    R.id.obs_secret_input
++                )?.hint = preference.title
++            }
++        }
++        super.onDisplayPreferenceDialog(preference)
++    }
 +
 +    override fun onDestroyView() {
 +        releaseIndex?.invoke()
@@ -732,10 +1007,11 @@ index 6e3a39e..3ab25ad 100644
          val query = EditText(ctx).apply {
              setHint(R.string.flow_find)
 -            setSingleLine()
-             isSaveEnabled = false
+-            isSaveEnabled = false
 -            textSize = 14f
 -            setBackgroundResource(R.drawable.liquid_panel)
 -            setPadding(dp(12), 0, dp(8), 0)
++            id = R.id.obs_settings_query
 +            styleSearch()
          }
 -        val chips = LinearLayout(ctx)
@@ -824,11 +1100,12 @@ index 6e3a39e..3ab25ad 100644
 +            if (found.size == 1) scrollToPreference(found.first())
 +            if (found.isEmpty()) {
 +                matches.addView(TextView(ctx).apply {
++                    minHeight = target
 +                    setText(R.string.flow_none)
 +                    setTextColor(ContextCompat.getColor(ctx, R.color.liquid_muted))
 +                    gravity = Gravity.CENTER_VERTICAL
 +                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-+                }, -2, target)
++                }, -2, -2)
 +            }
 +            for (row in found) {
 +                matches.addView(TextView(ctx).apply {
@@ -836,12 +1113,14 @@ index 6e3a39e..3ab25ad 100644
 +                    textSize = 14f
 +                    gravity = Gravity.CENTER
 +                    minWidth = target
++                    minHeight = target
++                    asButton()
 +                    setTextColor(ContextCompat.getColor(ctx, R.color.liquid_ink))
 +                    setBackgroundResource(R.drawable.flow_touch)
-+                    setPadding(ctx.px(12), 0, ctx.px(12), 0)
++                    setPadding(ctx.px(12), ctx.px(8), ctx.px(12), ctx.px(8))
 +                    isFocusable = true
 +                    setOnClickListener { goTo(row) }
-+                }, -2, target)
++                }, -2, -2)
              }
          }
 -        shelf.addView(query, LinearLayout.LayoutParams(0, dp(48), 0.42f))
@@ -849,7 +1128,7 @@ index 6e3a39e..3ab25ad 100644
          query.addTextChangedListener { update() }
          val observer = object : RecyclerView.AdapterDataObserver() {
              override fun onChanged() = update()
-@@ -80,10 +151,70 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
+@@ -80,10 +167,75 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
          }
          list.post {
              if (view === column) {
@@ -881,15 +1160,20 @@ index 6e3a39e..3ab25ad 100644
 +            if (position == RecyclerView.NO_POSITION) return
 +            val pref = (list.adapter as? PreferenceGroupAdapter)?.getItem(position)
 +            val category = pref is PreferenceCategory
++            androidx.core.view.ViewCompat.setAccessibilityHeading(view, category)
++            view.findViewById<View>(android.R.id.icon)?.importantForAccessibility =
++                View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +            view.minimumHeight = ctx.px(if (category) 48 else 64)
 +            view.findViewById<TextView>(android.R.id.title)?.apply {
 +                textSize = if (category) 14f else 16f
 +                setTextColor(ContextCompat.getColor(ctx, if (category) R.color.liquid_deep else R.color.liquid_ink))
 +                setSingleLine(false)
-+                maxLines = 4
++                maxLines = Int.MAX_VALUE
 +            }
 +            view.findViewById<TextView>(android.R.id.summary)?.apply {
 +                textSize = 14f
++                maxLines = if (ctx.resources.configuration.fontScale >= 1.3f) 8 else 5
++                ellipsize = android.text.TextUtils.TruncateAt.END
 +                setTextColor(ContextCompat.getColor(ctx, R.color.liquid_muted))
 +            }
 +        }
@@ -922,7 +1206,7 @@ index 6e3a39e..3ab25ad 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..3a62354 100644
+index 5a2a20d..401e14f 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -9,16 +9,16 @@ import android.text.format.Formatter
@@ -956,7 +1240,7 @@ index 5a2a20d..3a62354 100644
 +    setHintTextColor(context.tint(R.color.liquid_muted))
 +    textSize = 16f
 +    setBackgroundResource(R.drawable.obs_input)
-+    setPaddingRelative(inset, 0, inset, 0)
++    setPaddingRelative(inset, context.dp(8), inset, context.dp(8))
 +    compoundDrawablePadding = context.dp(8)
 +    setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.obs_ic_search, 0, 0, 0)
 +    minHeight = target
@@ -966,7 +1250,7 @@ index 5a2a20d..3a62354 100644
  private fun View.action(block:()->Unit) {
      isFocusable=true
      setOnClickListener {
-@@ -45,57 +60,90 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
+@@ -45,57 +60,97 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
      addView(v,LinearLayout.LayoutParams(width,height,weight).apply { topMargin=context.dp(gap) })
  }
  
@@ -991,7 +1275,7 @@ index 5a2a20d..3a62354 100644
 +        setBounds(0, 0, dp(size), dp(size))
 +    }
 +
-+private fun View.asButton() {
++internal fun View.asButton() {
 +    accessibilityDelegate = object : View.AccessibilityDelegate() {
 +        override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
 +            super.onInitializeAccessibilityNodeInfo(host, info)
@@ -1042,14 +1326,22 @@ index 5a2a20d..3a62354 100644
 +            orientation = LinearLayout.VERTICAL
 +            minimumHeight = dp(72)
 +            setPadding(0, dp(8), 0, dp(8))
-+            setBackgroundResource(R.drawable.nova_tab)
++            // Preserve the whole destination as a single, named touch target.
++            background = null
++            if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false)
++            contentDescription = getString(title)
 +            action { if (!isSelected) displayFragmentWithId(page) }
 +            asButton()
 +            cell(ImageView(context).apply {
++                isDuplicateParentStateEnabled = true
++                setBackgroundResource(R.drawable.nova_tab)
 +                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +                scaleType = ImageView.ScaleType.CENTER
 +            }, dp(64), dp(32))
-+            cell(context.label(getString(title), 12, bold = true).apply { maxLines = 2 }, gap = 4)
++            cell(context.label(getString(title), 12, bold = true).apply {
++                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
++                maxLines = 2
++            }, gap = 4)
 +        }
 +        if (rail) dock.cell(tab) else dock.cell(tab, 0, -2, 1f)
 +    }
@@ -1088,7 +1380,6 @@ index 5a2a20d..3a62354 100644
 -        v.setCompoundDrawables(null,icon,null,null)
 +        (tab.getChildAt(0) as ImageView).apply {
 +            setImageDrawable(icon)
-+            setBackgroundResource(if (selected) R.drawable.nova_pill else 0)
 +        }
 +        (tab.getChildAt(1) as TextView).apply {
 +            isSelected = selected
@@ -1097,7 +1388,7 @@ index 5a2a20d..3a62354 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +160,9 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -112,7 +167,9 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
@@ -1108,7 +1399,7 @@ index 5a2a20d..3a62354 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,86 +170,195 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +177,202 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -1177,7 +1468,8 @@ index 5a2a20d..3a62354 100644
 +            })
          }
 -        root.cell(bar,-1,ctx.dp(62))
-+        root.cell(bar, -1, resources.getDimensionPixelSize(R.dimen.obs_header))
++        bar.minimumHeight = resources.getDimensionPixelSize(R.dimen.obs_header)
++        root.cell(bar)
          if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
              v.setPadding(0,insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top,0,0)
              insets
@@ -1289,7 +1581,7 @@ index 5a2a20d..3a62354 100644
 -            metrics.cell(col,0,-2,1f)
 +        val metrics = LinearLayout(ctx).apply {
 +            gravity = Gravity.CENTER
-+            if (enlarged) orientation = LinearLayout.VERTICAL
++            if (enlarged || width < 360) orientation = LinearLayout.VERTICAL
 +        }
 +        fun metric(name: Int, icon: Int = 0, ink: Int = R.color.liquid_muted): TextView {
 +            val column = LinearLayout(ctx).apply {
@@ -1297,6 +1589,7 @@ index 5a2a20d..3a62354 100644
 +                gravity = Gravity.CENTER_HORIZONTAL
 +            }
 +            column.cell(ctx.label(getString(name), 13, ink).apply {
++                maxLines = 2
 +                if (icon != 0) {
 +                    val arrow = ContextCompat.getDrawable(ctx, icon)?.mutate()
 +                    arrow?.setTint(ctx.tint(ink))
@@ -1305,9 +1598,9 @@ index 5a2a20d..3a62354 100644
 +                    setCompoundDrawablesRelative(arrow, null, null, null)
 +                }
 +            }, -2)
-+            val number = ctx.label("—", 15, bold = true).apply { fontFeatureSettings = "tnum" }
++            val number = ctx.label("—", 15, bold = true).apply { fontFeatureSettings = "tnum"; maxLines = 2 }
 +            column.cell(number, gap = 4)
-+            if (enlarged) metrics.cell(column, gap = 8) else metrics.cell(column, 0, -2, 1f)
++            if (metrics.orientation == LinearLayout.VERTICAL) metrics.cell(column, gap = 8) else metrics.cell(column, 0, -2, 1f)
              return number
          }
 -        down=metric("↓ "+getString(R.string.liquid_down))
@@ -1329,6 +1622,9 @@ index 5a2a20d..3a62354 100644
 +            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.obs_ic_sort,0,0,0)
 +            compoundDrawablePadding=ctx.dp(6)
 +            setBackgroundResource(R.drawable.flow_touch)
++            maxLines = 2
++            minimumWidth = target
++            asButton()
              action { sorted=!sorted; drawNodes() }
          }
 -        top.cell(sort,-2,ctx.dp(48))
@@ -1348,13 +1644,15 @@ index 5a2a20d..3a62354 100644
 +        directory.cell(search)
 +        directory.cell(nodes,gap=8)
 +        more=ctx.label(getString(R.string.obs_show_all),14,R.color.liquid_accent,true).apply {action {manage()}}
++        more.asButton()
++        more.maxLines = 3
 +        more.minimumHeight = target
 +        more.setBackgroundResource(R.drawable.nova_tonal)
 +        directory.cell(more, gap = 8)
          return root
      }
  
-@@ -210,7 +369,7 @@ class LiquidHome : ToolbarFragment() {
+@@ -210,7 +383,7 @@ class LiquidHome : ToolbarFragment() {
          renderState(DataStore.serviceState)
      }
      override fun onResume(){ super.onResume(); refresh() }
@@ -1363,7 +1661,7 @@ index 5a2a20d..3a62354 100644
      fun refresh(){
          if(view==null)return
          load?.cancel()
-@@ -221,10 +380,10 @@ class LiquidHome : ToolbarFragment() {
+@@ -221,10 +394,10 @@ class LiquidHome : ToolbarFragment() {
                  active to dao.getByGroup(DataStore.selectedGroup)
              }
              loading=false
@@ -1376,11 +1674,12 @@ index 5a2a20d..3a62354 100644
              ping.text=latency(selected)
              drawNodes()
          }
-@@ -232,33 +391,87 @@ class LiquidHome : ToolbarFragment() {
+@@ -232,33 +405,90 @@ class LiquidHome : ToolbarFragment() {
      private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
      private fun drawNodes(){
          val ctx=requireContext()
 -        sort.text=getString(if(sorted)R.string.liquid_reset else R.string.liquid_sort)+"  ⇅"
++        sort.isSelected = sorted
 +        sort.text=getString(if(sorted)R.string.liquid_reset else R.string.liquid_sort)
          nodes.removeAllViews()
 +        val empty=rows.isEmpty()
@@ -1454,18 +1753,21 @@ index 5a2a20d..3a62354 100644
 -                setPadding(ctx.dp(16),ctx.dp(13),ctx.dp(16),ctx.dp(13))
 -                setBackgroundResource(if(active) R.drawable.liquid_active else R.drawable.liquid_panel)
 +                setPaddingRelative(ctx.dp(16),ctx.dp(10),ctx.dp(16),ctx.dp(10))
-+                setBackgroundResource(if(active) R.drawable.liquid_active else R.drawable.nova_card)
++                setBackgroundResource(if(active) R.drawable.obs_selected_row else R.drawable.nova_card)
++                minimumHeight = ctx.dp(64)
++                asButton()
                  isSelected=active
                  action { if(active)checkPing() else choose(n) }
              }
              val info=LinearLayout(ctx).apply {orientation=LinearLayout.VERTICAL}
 -            info.cell(ctx.label(n.displayName(),16,bold=true).apply {gravity=Gravity.START})
-+            info.cell(ctx.label(n.displayName(),15,bold=true).apply {gravity=Gravity.START})
-             info.cell(ctx.label(n.displayType(),12,R.color.liquid_muted).apply {gravity=Gravity.START},gap=3)
+-            info.cell(ctx.label(n.displayType(),12,R.color.liquid_muted).apply {gravity=Gravity.START},gap=3)
++            info.cell(ctx.label(n.displayName(),16,bold=true).apply {gravity=Gravity.START; maxLines=2})
++            info.cell(ctx.label(n.displayType(),13,R.color.liquid_muted).apply {gravity=Gravity.START; maxLines=2},gap=4)
              row.cell(info,0,-2,1f)
 -            row.cell(ctx.label((if(active)"✓   " else "")+latency(n),14,if(active)R.color.liquid_accent else R.color.liquid_muted),-2)
 -            nodes.cell(row,gap=8)
-+            row.cell(ctx.label(latency(n), 14, if (active) R.color.liquid_accent else R.color.liquid_muted).apply {
++            row.cell(ctx.label(latency(n), 14, if (active) R.color.liquid_deep else R.color.liquid_muted).apply {
 +                fontFeatureSettings = "tnum"
 +                if (active) {
 +                    compoundDrawablePadding = ctx.dp(6)
@@ -1476,7 +1778,7 @@ index 5a2a20d..3a62354 100644
          }
      }
      private fun choose(n:ProxyEntity){
-@@ -293,8 +506,21 @@ class LiquidHome : ToolbarFragment() {
+@@ -293,8 +523,21 @@ class LiquidHome : ToolbarFragment() {
      }
      fun renderState(s:BaseService.State){
          if(view==null)return
@@ -1485,7 +1787,7 @@ index 5a2a20d..3a62354 100644
 +        panel.visibility = if (selected != null || s.canStop) View.VISIBLE else View.GONE
 +        panel.isClickable = s.connected
 +        panel.isFocusable = s.connected
-+        power.isEnabled = s.canStop || !loading
++        power.isEnabled = s.canStop || (!loading && (selected == null || s == BaseService.State.Stopped))
 +        power.setText(when {
 +            s.canStop -> R.string.liquid_stop
 +            selected == null -> R.string.obs_choose
@@ -1501,18 +1803,23 @@ index 5a2a20d..3a62354 100644
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
-index f1e9a80..9673e76 100644
+index f1e9a80..3585076 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
-@@ -1,7 +1,6 @@
+@@ -1,7 +1,11 @@
  package io.nekohasekai.sagernet.ui
  
  import android.annotation.SuppressLint
 -import android.graphics.Color
++import androidx.lifecycle.lifecycleScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
  import androidx.core.widget.addTextChangedListener
  import android.os.Build
  import android.os.Bundle
-@@ -33,11 +32,17 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+@@ -33,11 +37,18 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
  
          toolbar.inflateMenu(R.menu.logcat_menu)
          toolbar.setOnMenuItemClickListener(this)
@@ -1520,6 +1827,7 @@ index f1e9a80..9673e76 100644
 +        toolbar.menu.findItem(R.id.action_refresh)?.isVisible = false
  
          binding = LayoutLogcatBinding.bind(view)
++        alertsOnly = savedInstanceState?.getBoolean("alertsOnly") ?: alertsOnly
 +        binding.flowAlerts.isSelected = alertsOnly
 +        binding.flowAlerts.setText(if (alertsOnly) R.string.flow_all else R.string.flow_alerts)
 +        binding.flowFilter.styleSearch()
@@ -1530,7 +1838,7 @@ index f1e9a80..9673e76 100644
              binding.flowAlerts.setText(if (alertsOnly) R.string.flow_all else R.string.flow_alerts)
              renderLog()
          }
-@@ -55,18 +60,18 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+@@ -55,18 +66,18 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
      }
  
      private fun getColorForLine(line: String): ForegroundColorSpan {
@@ -1552,7 +1860,36 @@ index f1e9a80..9673e76 100644
              }
          }
          return color
-@@ -95,6 +100,8 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+@@ -76,9 +87,26 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+     private var snapshot = ""
+     private val alert = Regex("warn|error|fatal|panic", RegexOption.IGNORE_CASE)
+ 
++    private var reloadJob: Job? = null
++
++    override fun onSaveInstanceState(outState: Bundle) {
++        outState.putBoolean("alertsOnly", alertsOnly)
++        super.onSaveInstanceState(outState)
++    }
++
+     private fun reloadSession() {
+-        snapshot = String(SendLog.getNekoLog(50 * 1024))
+-        renderLog()
++        reloadJob?.cancel()
++        reloadJob = viewLifecycleOwner.lifecycleScope.launch {
++            binding.flowRefresh.isEnabled = false
++            binding.flowRefresh.alpha = 0.5f
++            try {
++                snapshot = withContext(Dispatchers.IO) { String(SendLog.getNekoLog(50 * 1024)) }
++                renderLog()
++            } finally {
++                binding.flowRefresh.isEnabled = true
++                binding.flowRefresh.alpha = 1f
++            }
++        }
+     }
+ 
+     private fun renderLog() {
+@@ -95,6 +123,8 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
              )
              offset += line.length + 1
          }
@@ -1561,7 +1898,26 @@ index f1e9a80..9673e76 100644
          binding.textview.text = span
          binding.textview.clearFocus()
          // 等 textview 完成最终 layout 再滚动到底部
-@@ -138,4 +145,4 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+@@ -106,7 +136,8 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+     override fun onMenuItemClick(item: MenuItem): Boolean {
+         when (item.itemId) {
+             R.id.action_clear_logcat -> {
+-                runOnDefaultDispatcher {
++                reloadJob?.cancel()
++                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                     try {
+                         Libcore.nekoLogClear()
+                         Runtime.getRuntime().exec("/system/bin/logcat -c")
+@@ -114,7 +145,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
+                         onMainDispatcher {
+                             snackbar(e.readableMessage).show()
+                         }
+-                        return@runOnDefaultDispatcher
++                        return@launch
+                     }
+                     onMainDispatcher {
+                         snapshot = ""
+@@ -138,4 +169,4 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
          return true
      }
  
@@ -1569,7 +1925,7 @@ index f1e9a80..9673e76 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
-index a54a941..c853989 100644
+index a54a941..199a626 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
 @@ -337,6 +337,13 @@ class MainActivity : ThemedActivity(),
@@ -1586,6 +1942,19 @@ index a54a941..c853989 100644
      fun displayFragmentWithId(@IdRes id: Int): Boolean {
          when (id) {
              R.id.nav_liquid -> displayFragment(LiquidHome())
+@@ -372,9 +379,10 @@ class MainActivity : ThemedActivity(),
+         msg: String? = null,
+         animate: Boolean = false,
+     ) {
++        val previous = DataStore.serviceState
+         DataStore.serviceState = state
+-
+-        binding.fab.changeState(state, DataStore.serviceState, animate)
++        val motion = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
++        binding.fab.changeState(state, previous, animate && motion)
+         binding.stats.changeState(state)
+         if (liquidPage == R.id.nav_liquid) binding.fabProgress.hide()
+         dashboard?.renderState(state)
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ObsidianPlot.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ObsidianPlot.kt
 new file mode 100644
 index 0000000..edcb925
@@ -1680,7 +2049,7 @@ index 0000000..edcb925
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
-index fe3d507..c3dfebe 100644
+index fe3d507..a32a544 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
 @@ -34,9 +34,12 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
@@ -1697,7 +2066,30 @@ index fe3d507..c3dfebe 100644
          view.findViewById<View>(R.id.flow_create).setOnClickListener { toolbar.menu.findItem(R.id.action_new_route)?.let { onMenuItemClick(it) } }
          view.findViewById<View>(R.id.flow_files).setOnClickListener { toolbar.menu.findItem(R.id.action_manage_assets)?.let { onMenuItemClick(it) } }
  
-@@ -289,6 +292,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+@@ -280,15 +283,31 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+             val editButton = binding.edit
+             val shareLayout = binding.share
+             val enableSwitch = binding.enable
++            val actions = binding.rowActions
+ 
+             fun bind(ruleEntity: RuleEntity) {
+                 rule = ruleEntity
+                 profileName.text = rule.displayName()
+                 profileType.text = rule.mkSummary()
++                editButton.nameAction(R.string.edit, profileName.text)
++                actions.nameAction(R.string.obs_more_actions, profileName.text)
++                actions.setOnClickListener { anchor ->
++                    val popup = androidx.appcompat.widget.PopupMenu(anchor.context, anchor)
++                    addRowActions(popup.menu, 1, { rule.id == ruleEntity.id }, { from, to ->
++                        ruleAdapter.move(from, to)
++                        ruleAdapter.commitMove()
++                    }, { pos ->
++                        ruleAdapter.remove(pos)
++                        undoManager.remove(pos to ruleEntity)
++                    })
++                    popup.show()
++                }
+                 routeOutbound.text = rule.displayOutbound()
                  itemView.setOnClickListener {
                      enableSwitch.performClick()
                  }
@@ -1706,13 +2098,104 @@ index fe3d507..c3dfebe 100644
                  enableSwitch.isChecked = rule.enabled
                  enableSwitch.setOnCheckedChangeListener { _, isChecked ->
                      runOnDefaultDispatcher {
-@@ -309,4 +314,4 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+@@ -309,4 +328,4 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
  
      }
  
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RowActions.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RowActions.kt
+new file mode 100644
+index 0000000..fe253b5
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RowActions.kt
+@@ -0,0 +1,65 @@
++package io.nekohasekai.sagernet.ui
++
++import android.view.Menu
++import android.view.View
++import android.widget.LinearLayout
++import androidx.recyclerview.widget.RecyclerView
++import io.nekohasekai.sagernet.R
++
++internal fun View.nameAction(action: Int, subject: CharSequence) {
++    contentDescription = context.getString(action) + " · " + subject
++    asButton()
++}
++
++// Keep a readable name even when the three right-hand actions would take most of the row.
++internal fun View.adaptProfileRow() {
++    val row = findViewById<LinearLayout>(R.id.container)
++    val config = resources.configuration
++    if (config.screenWidthDp < 380 || config.fontScale >= 1.3f) {
++        row.orientation = LinearLayout.VERTICAL
++        row.getChildAt(0).layoutParams = LinearLayout.LayoutParams(-1, -2)
++    }
++}
++
++// Resolve the position at activation time. Headers and recycled rows cannot be moved or removed.
++internal fun RecyclerView.ViewHolder.addRowActions(
++    menu: Menu, first: Int, valid: () -> Boolean,
++    move: (Int, Int) -> Unit, remove: ((Int) -> Unit)? = null
++) {
++    fun canUse(offset: Int): Boolean {
++        val count = bindingAdapter?.itemCount ?: return false
++        val pos = bindingAdapterPosition
++        return pos in first until count && pos + offset in first until count && valid()
++    }
++    fun add(label: Int, offset: Int, perform: (Int) -> Unit) {
++        if (!canUse(offset)) return
++        menu.add(label).setOnMenuItemClickListener {
++            if (canUse(offset)) perform(bindingAdapterPosition)
++            true
++        }
++    }
++    add(R.string.obs_move_up, -1) { move(it, it - 1) }
++    add(R.string.obs_move_down, 1) { move(it, it + 1) }
++    if (remove != null) add(R.string.delete, 0, remove)
++}
++
++internal fun View.describeAppSwitch(toggle: androidx.appcompat.widget.SwitchCompat) {
++    accessibilityDelegate = object : View.AccessibilityDelegate() {
++        override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
++            super.onInitializeAccessibilityNodeInfo(host, info)
++            info.className = android.widget.Switch::class.java.name
++            info.isCheckable = true
++            info.isChecked = toggle.isChecked
++        }
++    }
++}
++
++internal fun View.describeCommands() {
++    if (this is android.widget.TextView && this !is android.widget.Button &&
++        this !is android.widget.EditText && isClickable && isFocusable && !isTextSelectable) {
++        asButton()
++    } else if (this is android.view.ViewGroup && this !is RecyclerView &&
++        this !is androidx.appcompat.widget.Toolbar && this !is android.webkit.WebView) {
++        for (i in 0 until childCount) getChildAt(i).describeCommands()
++    }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt
+index 99f6f64..1a7aa10 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt
+@@ -42,6 +42,7 @@ class ScannerActivity : ThemedActivity(),
+         if (Build.VERSION.SDK_INT >= 25) getSystemService<ShortcutManager>()!!.reportShortcutUsed("scan")
+         binding = LayoutScannerBinding.inflate(layoutInflater)
+         setContentView(binding.root)
++        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.root, io.nekohasekai.sagernet.widget.ListListener)
+         setSupportActionBar(findViewById(R.id.toolbar))
+         supportActionBar?.apply {
+             setDisplayHomeAsUpEnabled(true)
+@@ -51,6 +52,7 @@ class ScannerActivity : ThemedActivity(),
+         // 二维码库
+         initCameraScan()
+         startCamera()
++        binding.ivFlashlight.asButton()
+         binding.ivFlashlight.setOnClickListener { toggleTorchState() }
+     }
+ 
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
 index b0f6c44..c2168b3 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
@@ -1731,13 +2214,135 @@ index b0f6c44..c2168b3 100644
          val mixedPort = findPreference<EditTextPreference>(Key.MIXED_PORT)!!
          val serviceMode = findPreference<Preference>(Key.SERVICE_MODE)!!
          val allowAccess = findPreference<Preference>(Key.ALLOW_ACCESS)!!
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt
+index c910e71..81c7d03 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt
+@@ -1,13 +1,12 @@
+ package io.nekohasekai.sagernet.ui
+ 
+ import android.os.Bundle
+-import androidx.appcompat.app.AlertDialog
++import androidx.lifecycle.lifecycleScope
++import kotlinx.coroutines.*
+ import androidx.core.view.isVisible
+ import io.nekohasekai.sagernet.R
+ import io.nekohasekai.sagernet.databinding.LayoutStunBinding
+-import io.nekohasekai.sagernet.ktx.onMainDispatcher
+ import io.nekohasekai.sagernet.ktx.readableMessage
+-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+ import libcore.Libcore
+ 
+ class StunActivity : ThemedActivity() {
+@@ -19,6 +18,7 @@ class StunActivity : ThemedActivity() {
+ 
+         binding = LayoutStunBinding.inflate(layoutInflater)
+         setContentView(binding.root)
++        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.root, io.nekohasekai.sagernet.widget.ListListener)
+         setSupportActionBar(findViewById(R.id.toolbar))
+         supportActionBar?.apply {
+             setTitle(R.string.stun_test)
+@@ -30,36 +30,39 @@ class StunActivity : ThemedActivity() {
+         }
+     }
+ 
+-    fun doTest() {
++    private fun doTest() {
++        val server = binding.natStunServer.text.toString().trim()
++        if (server.isEmpty()) {
++            binding.natStunServer.error = getString(R.string.nat_stun_server_hint)
++            binding.natStunServer.requestFocus()
++            return
++        }
+         binding.waitLayout.isVisible = true
+-        runOnDefaultDispatcher {
+-            val result = try {
+-                val _result = Libcore.stunTest(binding.natStunServer.text.toString())
+-                if (_result!!.success) {
+-                    _result.text
+-                } else {
+-                    throw Exception(_result.text)
+-                }
++        binding.stunTest.isEnabled = false
++        binding.stunTest.alpha = 0.55f
++        binding.natStunServer.isEnabled = false
++        lifecycleScope.launch {
++            try {
++                val result = withContext(Dispatchers.IO) { Libcore.stunTest(server) }
++                if (result?.success == true) {
++                    binding.natResult.setTextColor(androidx.core.content.ContextCompat.getColor(this@StunActivity, R.color.liquid_ink))
++                    binding.natResult.text = result.text
++                } else showError(result?.text ?: getString(R.string.error_title))
++            } catch (e: CancellationException) {
++                throw e
+             } catch (e: Exception) {
+-                onMainDispatcher {
+-                    AlertDialog.Builder(this@StunActivity)
+-                        .setTitle(R.string.error_title)
+-                        .setMessage(e.readableMessage)
+-                        .setPositiveButton(android.R.string.ok) { _, _ ->
+-                            finish()
+-                        }
+-                        .setOnCancelListener {
+-                            finish()
+-                        }
+-                        .runCatching { show() }
+-                }
+-                return@runOnDefaultDispatcher
+-            }
+-            onMainDispatcher {
++                showError(e.readableMessage)
++            } finally {
+                 binding.waitLayout.isVisible = false
+-                binding.natResult.text = result
++                binding.stunTest.isEnabled = true
++                binding.stunTest.alpha = 1f
++                binding.natStunServer.isEnabled = true
+             }
+         }
+     }
+ 
+-}
+\ No newline at end of file
++    private fun showError(message: String) {
++        binding.natResult.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.obs_danger))
++        binding.natResult.text = getString(R.string.error_title) + " · " + message
++    }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt
+index 050c874..8f0c2ba 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt
+@@ -36,15 +36,12 @@ abstract class ThemedActivity : AppCompatActivity {
+         uiMode = resources.configuration.uiMode
+ 
+         if (Build.VERSION.SDK_INT >= 35) {
+-            ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { _, insets ->
+-                val top = insets.getInsets(WindowInsetsCompat.Type.systemBars()).top
+-                findViewById<AppBarLayout>(R.id.appbar)?.apply {
+-                    updatePadding(top = top)
+-//                Logs.w("appbar $top")
++            ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { root, insets ->
++                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
++                if (this !is MainActivity && !isDialog) {
++                    root.updatePadding(left = bars.left, right = bars.right)
+                 }
+-//            findViewById<NavigationView>(R.id.nav_view)?.apply {
+-//                updatePadding(top = top)
+-//            }
++                findViewById<AppBarLayout>(R.id.appbar)?.updatePadding(top = bars.top)
+                 insets
+             }
+         }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ToolbarFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ToolbarFragment.kt
-index 563a222..3e1c4fb 100644
+index 563a222..30b6b92 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ToolbarFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ToolbarFragment.kt
-@@ -18,7 +18,8 @@ open class ToolbarFragment : Fragment {
+@@ -17,8 +17,10 @@ open class ToolbarFragment : Fragment {
+ 
      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
          super.onViewCreated(view, savedInstanceState)
++        view.describeCommands()
          toolbar = view.findViewById(R.id.toolbar)
 -        toolbar.setNavigationIcon(R.drawable.ic_navigation_menu)
 +        toolbar.setNavigationIcon(R.drawable.obs_ic_menu)
@@ -1745,6 +2350,153 @@ index 563a222..3e1c4fb 100644
          toolbar.setNavigationOnClickListener {
              (activity as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
          }
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/WebviewFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/WebviewFragment.kt
+index 9925af4..2a097c0 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/WebviewFragment.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/WebviewFragment.kt
+@@ -35,6 +35,13 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
+         // webview
+         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
+         mWebView = binding.webview
++        fun updateHistory() {
++            binding.flowPrev.isEnabled = mWebView.canGoBack()
++            binding.flowNext.isEnabled = mWebView.canGoForward()
++            binding.flowPrev.alpha = if (binding.flowPrev.isEnabled) 1f else 0.44f
++            binding.flowNext.alpha = if (binding.flowNext.isEnabled) 1f else 0.44f
++        }
++        updateHistory()
+         binding.flowPrev.setOnClickListener { if (mWebView.canGoBack()) mWebView.goBack() }
+         binding.flowNext.setOnClickListener { if (mWebView.canGoForward()) mWebView.goForward() }
+         binding.flowRefresh.setOnClickListener { mWebView.reload() }
+@@ -49,6 +56,11 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
+ 
+             override fun onPageFinished(view: WebView?, url: String?) {
+                 super.onPageFinished(view, url)
++                updateHistory()
++            }
++            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
++                super.doUpdateVisitedHistory(view, url, isReload)
++                updateHistory()
+             }
+         }
+         mWebView.loadUrl(DataStore.yacdURL)
+@@ -60,6 +72,7 @@ class WebviewFragment : ToolbarFragment(R.layout.layout_webview), Toolbar.OnMenu
+             R.id.action_set_url -> {
+                 val view = EditText(context).apply {
+                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
++                    hint = getString(R.string.set_panel_url)
+                     setText(DataStore.yacdURL)
+                 }
+                 MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_panel_url)
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
+index ed079f3..00aa543 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
+@@ -27,7 +27,9 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
+ import io.nekohasekai.sagernet.fmt.internal.ChainBean
+ import io.nekohasekai.sagernet.ktx.*
+ import io.nekohasekai.sagernet.ui.ProfileSelectActivity
+-import moe.matsuri.nb4a.Protocols.getProtocolColor
++import io.nekohasekai.sagernet.ui.adaptProfileRow
++import io.nekohasekai.sagernet.ui.addRowActions
++import io.nekohasekai.sagernet.ui.nameAction
+ 
+ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout_chain_settings) {
+ 
+@@ -63,6 +65,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+ 
+         supportActionBar!!.setTitle(R.string.chain_settings)
+         configurationList = findViewById(R.id.configuration_list)
++        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(configurationList, io.nekohasekai.sagernet.widget.ListListener)
+         layoutManager = FixedLinearLayoutManager(configurationList)
+         configurationList.layoutManager = layoutManager
+         configurationAdapter = ProxiesAdapter()
+@@ -258,17 +261,33 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+         val trafficText: TextView = binding.trafficText
+         val editButton = binding.edit
+         val shareLayout = binding.share
++        init {
++            itemView.adaptProfileRow()
++            binding.shareIcon.setImageResource(R.drawable.obs_ic_more)
++            binding.shareIcon.setColorFilter(itemView.context.getColour(R.color.liquid_muted))
++        }
+ 
+         fun bind(proxyEntity: ProxyEntity) {
+ 
+             profileName.text = proxyEntity.displayName()
+             profileType.text = proxyEntity.displayType()
+-            profileType.setTextColor(getProtocolColor(proxyEntity.type))
++            editButton.nameAction(R.string.edit, profileName.text)
++            (trafficText.parent as View).findViewById<View>(R.id.profile_address).visibility = View.GONE
++            shareLayout.nameAction(R.string.obs_more_actions, profileName.text)
++            itemView.setOnClickListener { editButton.performClick() }
++            shareLayout.setOnClickListener { anchor ->
++                val popup = androidx.appcompat.widget.PopupMenu(anchor.context, anchor)
++                addRowActions(popup.menu, 1, {
++                    proxyList.getOrNull(bindingAdapterPosition - 1)?.id == proxyEntity.id
++                }, configurationAdapter::move, configurationAdapter::remove)
++                popup.show()
++            }
+ 
+             val rx = proxyEntity.rx
+             val tx = proxyEntity.tx
+ 
+             val showTraffic = rx + tx != 0L
++            (trafficText.parent as View).isVisible = showTraffic
+             trafficText.isVisible = showTraffic
+             if (showTraffic) {
+                 trafficText.text = itemView.context.getString(
+@@ -287,7 +306,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+                 })
+             }
+ 
+-            shareLayout.isVisible = false
++            shareLayout.isVisible = true
+         }
+ 
+     }
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ConfigEditActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ConfigEditActivity.kt
+index e144a26..9f140aa 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ConfigEditActivity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ConfigEditActivity.kt
+@@ -21,7 +21,7 @@ import io.nekohasekai.sagernet.Key
+ import io.nekohasekai.sagernet.R
+ import io.nekohasekai.sagernet.database.DataStore
+ import io.nekohasekai.sagernet.databinding.LayoutEditConfigBinding
+-import io.nekohasekai.sagernet.ktx.getColorAttr
++import io.nekohasekai.sagernet.ui.asButton
+ import io.nekohasekai.sagernet.ktx.readableMessage
+ import io.nekohasekai.sagernet.ktx.toStringPretty
+ import io.nekohasekai.sagernet.ui.ThemedActivity
+@@ -85,6 +85,10 @@ class ConfigEditActivity : ThemedActivity() {
+             }
+         }
+ 
++        listOf(binding.actionTab, binding.actionUndo, binding.actionRedo, binding.actionFormat).forEach {
++            it.asButton()
++            androidx.appcompat.widget.TooltipCompat.setTooltipText(it, it.contentDescription)
++        }
+         binding.actionTab.setOnClickListener {
+             try {
+                 binding.editor.insert(binding.editor.tab())
+@@ -118,7 +122,7 @@ class ConfigEditActivity : ThemedActivity() {
+         }
+         extendedKeyboard.setHasFixedSize(true)
+         extendedKeyboard.submitList("{},:_\"".map { it.toString() })
+-        extendedKeyboard.setBackgroundColor(getColorAttr(R.attr.primaryOrTextPrimary))
++        extendedKeyboard.setBackgroundResource(R.color.liquid_solid)
+ 
+         val keyboardContainer = findViewById<LinearLayout>(R.id.keyboard_container)
+         ViewCompat.setOnApplyWindowInsetsListener(keyboardContainer) { v, windowInsets ->
+@@ -128,7 +132,7 @@ class ConfigEditActivity : ThemedActivity() {
+             v.updateLayoutParams<MarginLayoutParams> {
+                 // systemBar insets are applied to the bottom of the keyboard
+                 if (imeVisible) {
+-                    bottomMargin = imeInsets.bottom - systemBarInsets.bottom
++                    bottomMargin = (imeInsets.bottom - systemBarInsets.bottom).coerceAtLeast(0)
+                 } else {
+                     bottomMargin = 0
+                 }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt b/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt
 index 59eaa0f..51bc9c9 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/utils/Theme.kt
@@ -1782,6 +2534,18 @@ index 59eaa0f..51bc9c9 100644
  
      fun applyNightTheme() {
          AppCompatDelegate.setDefaultNightMode(getNightMode())
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/widget/LinkOrContentPreference.kt b/app/src/main/java/io/nekohasekai/sagernet/widget/LinkOrContentPreference.kt
+index d9da726..21b3c1c 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/widget/LinkOrContentPreference.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/widget/LinkOrContentPreference.kt
+@@ -29,6 +29,7 @@ constructor(
+ 
+         setOnBindEditTextListener {
+             val linkLayout = it.rootView.findViewById<TextInputLayout>(R.id.input_layout)
++            linkLayout.hint = title
+             fun validate() {
+                 val link = it.text
+                 if (link.isBlank()) {
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt b/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
 index b86659e..e344bbb 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
@@ -1864,6 +2628,18 @@ index 5f50b1e..cba0792 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt b/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt
+index 4f4f5d3..0d7d809 100644
+--- a/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt
++++ b/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt
+@@ -28,6 +28,7 @@ constructor(
+         dialogLayoutResource = R.layout.layout_urltest_preference_dialog
+ 
+         setOnBindEditTextListener {
++            it.rootView.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.input_layout)?.hint = title
+             concurrent = it.rootView.findViewById(R.id.edit_concurrent)
+             concurrent?.apply {
+                 setText(DataStore.connectionTestConcurrent.toString())
 diff --git a/app/src/main/res/color/navigation_icon.xml b/app/src/main/res/color/navigation_icon.xml
 index 99c3f94..53015b5 100644
 --- a/app/src/main/res/color/navigation_icon.xml
@@ -2101,14 +2877,14 @@ index 0000000..3ef80d6
 +</shape>
 diff --git a/app/src/main/res/drawable/nova_focus.xml b/app/src/main/res/drawable/nova_focus.xml
 new file mode 100644
-index 0000000..3a79bc5
+index 0000000..d54f4fe
 --- /dev/null
 +++ b/app/src/main/res/drawable/nova_focus.xml
 @@ -0,0 +1,5 @@
 +<shape xmlns:android="http://schemas.android.com/apk/res/android">
 +    <solid android:color="@color/nova_ice" />
 +    <corners android:radius="16dp" />
-+    <stroke android:width="1dp" android:color="@color/liquid_accent" />
++    <stroke android:width="2dp" android:color="@color/liquid_accent" />
 +</shape>
 diff --git a/app/src/main/res/drawable/nova_group.xml b/app/src/main/res/drawable/nova_group.xml
 new file mode 100644
@@ -2249,14 +3025,25 @@ index 0000000..149fda4
 +</shape>
 diff --git a/app/src/main/res/drawable/nova_search_focus.xml b/app/src/main/res/drawable/nova_search_focus.xml
 new file mode 100644
-index 0000000..aec9fee
+index 0000000..9d8cc70
 --- /dev/null
 +++ b/app/src/main/res/drawable/nova_search_focus.xml
 @@ -0,0 +1,5 @@
 +<shape xmlns:android="http://schemas.android.com/apk/res/android">
 +    <solid android:color="@color/liquid_solid" />
 +    <corners android:radius="24dp" />
-+    <stroke android:width="1dp" android:color="@color/liquid_accent" />
++    <stroke android:width="2dp" android:color="@color/liquid_accent" />
++</shape>
+diff --git a/app/src/main/res/drawable/nova_selected_focus.xml b/app/src/main/res/drawable/nova_selected_focus.xml
+new file mode 100644
+index 0000000..48d4c4e
+--- /dev/null
++++ b/app/src/main/res/drawable/nova_selected_focus.xml
+@@ -0,0 +1,5 @@
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="@color/liquid_selected" />
++    <corners android:radius="16dp" />
++    <stroke android:width="2dp" android:color="@color/liquid_deep" />
 +</shape>
 diff --git a/app/src/main/res/drawable/nova_stop.xml b/app/src/main/res/drawable/nova_stop.xml
 new file mode 100644
@@ -2280,19 +3067,28 @@ index 0000000..586db9f
 +</shape>
 diff --git a/app/src/main/res/drawable/nova_tab.xml b/app/src/main/res/drawable/nova_tab.xml
 new file mode 100644
-index 0000000..3ea8a6b
+index 0000000..8abb371
 --- /dev/null
 +++ b/app/src/main/res/drawable/nova_tab.xml
-@@ -0,0 +1,9 @@
-+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/obs_pressed">
-+    <item>
-+        <selector>
-+            <item android:state_focused="true" android:drawable="@drawable/flow_chip" />
-+            <item android:drawable="@android:color/transparent" />
-+        </selector>
+@@ -0,0 +1,18 @@
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <!-- Only the icon inherits these states. Never paint the entire tap target. -->
++    <item android:state_focused="true">
++        <shape>
++            <corners android:radius="16dp" />
++            <solid android:color="@color/liquid_selected" />
++            <stroke android:width="2dp" android:color="@color/liquid_deep" />
++        </shape>
 +    </item>
-+    <item android:id="@android:id/mask" android:drawable="@drawable/flow_chip" />
-+</ripple>
++    <item android:state_pressed="true">
++        <shape>
++            <corners android:radius="16dp" />
++            <solid android:color="@color/obs_wash" />
++        </shape>
++    </item>
++    <item android:state_selected="true" android:drawable="@drawable/nova_pill" />
++    <item android:drawable="@android:color/transparent" />
++</selector>
 diff --git a/app/src/main/res/drawable/nova_tonal.xml b/app/src/main/res/drawable/nova_tonal.xml
 new file mode 100644
 index 0000000..0062c36
@@ -2611,6 +3407,20 @@ index 0000000..8032770
 +        </layer-list>
 +    </item>
 +</ripple>
+diff --git a/app/src/main/res/drawable/obs_selected_row.xml b/app/src/main/res/drawable/obs_selected_row.xml
+new file mode 100644
+index 0000000..b4e1ec9
+--- /dev/null
++++ b/app/src/main/res/drawable/obs_selected_row.xml
+@@ -0,0 +1,8 @@
++<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/obs_pressed">
++    <item>
++        <selector>
++            <item android:state_focused="true" android:drawable="@drawable/nova_selected_focus" />
++            <item android:drawable="@drawable/liquid_active" />
++        </selector>
++    </item>
++</ripple>
 diff --git a/app/src/main/res/drawable/obs_stop.xml b/app/src/main/res/drawable/obs_stop.xml
 new file mode 100644
 index 0000000..63097e0
@@ -2670,10 +3480,10 @@ index e88ac72..30aa830 100644
 +    android:minHeight="@dimen/obs_target"
 +    android:textColor="@color/liquid_ink" />
 diff --git a/app/src/main/res/layout/layout_about.xml b/app/src/main/res/layout/layout_about.xml
-index 7a1a908..cdda7e6 100644
+index 7a1a908..d096736 100644
 --- a/app/src/main/res/layout/layout_about.xml
 +++ b/app/src/main/res/layout/layout_about.xml
-@@ -18,8 +18,8 @@
+@@ -18,59 +18,65 @@
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
              android:orientation="vertical"
@@ -2684,18 +3494,23 @@ index 7a1a908..cdda7e6 100644
              android:paddingBottom="32dp">
              <com.google.android.material.card.MaterialCardView
                  android:id="@+id/title_card"
-@@ -31,8 +31,8 @@
-                 android:clickable="true"
-                 android:focusable="true"
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+-                android:layout_marginLeft="8dp"
+                 android:layout_marginTop="12dp"
+-                android:layout_marginRight="8dp"
+-                android:clickable="true"
+-                android:focusable="true"
                  app:cardElevation="0dp"
 -                app:cardCornerRadius="22dp"
 -                app:cardBackgroundColor="@color/liquid_glass"
 +                app:cardCornerRadius="24dp"
 +                app:cardBackgroundColor="@color/liquid_solid"
                  app:strokeWidth="1dp"
-                 app:strokeColor="@color/liquid_line"
-                 android:layout_margin="0dp">
-@@ -40,37 +40,48 @@
+-                app:strokeColor="@color/liquid_line"
+-                android:layout_margin="0dp">
++                app:strokeColor="@color/liquid_line">
+                 <LinearLayout
                      android:layout_width="match_parent"
                      android:layout_height="wrap_content"
                      android:orientation="vertical"
@@ -2762,7 +3577,7 @@ index 7a1a908..cdda7e6 100644
              <LinearLayout
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
-@@ -95,24 +106,13 @@
+@@ -95,24 +101,13 @@
                              android:textSize="18sp"
                              android:textColor="@color/liquid_ink"
                              android:fontFamily="sans-serif-medium"
@@ -2981,15 +3796,16 @@ index 4e4192f..635d2a1 100644
              android:layout_height="wrap_content"
              android:text="@string/open_app_settings" />
 diff --git a/app/src/main/res/layout/layout_appbar.xml b/app/src/main/res/layout/layout_appbar.xml
-index 2384931..f61df12 100644
+index 2384931..6946c8e 100644
 --- a/app/src/main/res/layout/layout_appbar.xml
 +++ b/app/src/main/res/layout/layout_appbar.xml
-@@ -12,12 +12,14 @@
+@@ -12,12 +12,15 @@
      <com.google.android.material.appbar.MaterialToolbar
          android:id="@+id/toolbar"
          android:layout_width="match_parent"
 -        android:layout_height="60dp"
-+        android:layout_height="@dimen/obs_header"
++        android:layout_height="wrap_content"
++        android:minHeight="@dimen/obs_header"
          android:background="@android:color/transparent"
 -        android:theme="?actionBarTheme"
 +        android:theme="@style/ThemeOverlay.AppCompat.Light"
@@ -3152,11 +3968,15 @@ index 9de56a7..b03bdb9 100644
      <LinearLayout
          android:id="@+id/loading"
 diff --git a/app/src/main/res/layout/layout_apps_item.xml b/app/src/main/res/layout/layout_apps_item.xml
-index 53ffa92..5c29214 100644
+index 53ffa92..9864e51 100644
 --- a/app/src/main/res/layout/layout_apps_item.xml
 +++ b/app/src/main/res/layout/layout_apps_item.xml
-@@ -6,11 +6,13 @@
+@@ -4,13 +4,17 @@
+     xmlns:app="http://schemas.android.com/apk/res-auto"
+     xmlns:tools="http://schemas.android.com/tools"
      android:id="@+id/content"
++    android:focusable="true"
++    android:clickable="true"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
 -    android:layout_margin="7dp"
@@ -3172,7 +3992,7 @@ index 53ffa92..5c29214 100644
      app:strokeWidth="1dp"
      app:strokeColor="@color/liquid_line">
      <LinearLayout
-@@ -19,13 +21,15 @@
+@@ -19,13 +23,15 @@
          android:orientation="horizontal"
          android:gravity="center_vertical"
          android:paddingStart="16dp"
@@ -3193,7 +4013,7 @@ index 53ffa92..5c29214 100644
              android:importantForAccessibility="no"
              android:scaleType="fitCenter"
              tools:src="@android:drawable/sym_def_app_icon"
-@@ -34,14 +38,15 @@
+@@ -34,14 +40,15 @@
              android:layout_width="0dp"
              android:layout_height="wrap_content"
              android:orientation="vertical"
@@ -3211,7 +4031,7 @@ index 53ffa92..5c29214 100644
                  tools:text="Package label"
                  android:fontFamily="sans-serif-medium"
                  android:maxLines="3" />
-@@ -52,13 +57,15 @@
+@@ -52,14 +59,17 @@
                  android:breakStrategy="high_quality"
                  android:ellipsize="end"
                  android:textColor="@color/liquid_muted"
@@ -3226,21 +4046,23 @@ index 53ffa92..5c29214 100644
 +                app:trackTint="@color/nova_track"
 +                app:thumbTint="@color/nova_thumb"
              android:id="@+id/itemcheck"
++            android:importantForAccessibility="no"
              android:layout_width="wrap_content"
              android:layout_height="wrap_content"
+             android:clickable="false"
 diff --git a/app/src/main/res/layout/layout_asset_item.xml b/app/src/main/res/layout/layout_asset_item.xml
-index 0ed4b10..68ebc5b 100644
+index 0ed4b10..d071072 100644
 --- a/app/src/main/res/layout/layout_asset_item.xml
 +++ b/app/src/main/res/layout/layout_asset_item.xml
-@@ -6,25 +6,26 @@
+@@ -6,25 +6,23 @@
      android:id="@+id/content"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
 -    android:layout_marginLeft="8dp"
 -    android:layout_marginTop="8dp"
 -    android:layout_marginRight="8dp"
-     android:clickable="true"
-     android:focusable="true"
+-    android:clickable="true"
+-    android:focusable="true"
      app:cardElevation="0dp"
 -    app:cardCornerRadius="22dp"
 -    app:cardBackgroundColor="@color/liquid_glass"
@@ -3263,12 +4085,11 @@ index 0ed4b10..68ebc5b 100644
 +        android:paddingEnd="12dp"
 +        android:paddingTop="12dp"
 +        android:paddingBottom="12dp"
-+        android:background="?attr/selectableItemBackground"
 +        android:padding="12dp">
          <LinearLayout
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
-@@ -42,7 +43,7 @@
+@@ -42,7 +40,7 @@
                      android:textAppearance="?android:attr/textAppearanceMedium"
                      android:textColor="@color/liquid_ink"
                      android:textStyle="bold"
@@ -3277,7 +4098,7 @@ index 0ed4b10..68ebc5b 100644
                      android:fontFamily="sans-serif-medium"
                      android:ellipsize="end"
                      android:maxLines="3" />
-@@ -53,21 +54,25 @@
+@@ -53,21 +51,36 @@
                      android:textAppearance="?android:attr/textAppearanceSmall"
                      android:textColor="@color/liquid_muted"
                      android:paddingTop="6dp"
@@ -3304,6 +4125,17 @@ index 0ed4b10..68ebc5b 100644
 +                app:backgroundTint="@color/nova_tone"
 +                android:minHeight="48dp"
 +                app:cornerRadius="24dp" />
++            <ImageButton
++                android:id="@+id/remove_asset"
++                android:layout_width="@dimen/obs_target"
++                android:layout_height="@dimen/obs_target"
++                android:layout_marginStart="8dp"
++                android:background="@drawable/flow_touch"
++                android:contentDescription="@string/delete"
++                android:visibility="gone"
++                android:padding="12dp"
++                app:srcCompat="@drawable/ic_action_delete"
++                app:tint="@color/liquid_muted" />
          </LinearLayout>
          <com.google.android.material.progressindicator.LinearProgressIndicator
              android:id="@+id/subscription_update_progress"
@@ -3640,7 +4472,7 @@ index b129db1..c0db941 100644
 +        android:textColor="@color/liquid_ink" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_edit_config.xml b/app/src/main/res/layout/layout_edit_config.xml
-index be8cb2e..61555d2 100644
+index be8cb2e..9e4f08f 100644
 --- a/app/src/main/res/layout/layout_edit_config.xml
 +++ b/app/src/main/res/layout/layout_edit_config.xml
 @@ -10,76 +10,98 @@
@@ -3652,11 +4484,12 @@ index be8cb2e..61555d2 100644
 +        android:layout_height="0dp"
 +        android:layout_weight="1"
 +        android:background="@color/liquid_solid"
-+        android:layout_marginStart="10dp"
-+        android:layout_marginEnd="10dp"
++        android:layout_marginStart="@dimen/obs_gutter"
++        android:layout_marginEnd="@dimen/obs_gutter"
 +        android:padding="4dp">
 +        <com.blacksquircle.ui.editorkit.widget.TextProcessor
 +            android:id="@+id/editor"
++            android:hint="@string/edit_config"
 +            android:layout_width="match_parent"
 +            android:layout_height="match_parent"
 +            android:background="@null"
@@ -3678,7 +4511,7 @@ index be8cb2e..61555d2 100644
 -        android:layout_margin="10dp">
 +        android:layout_margin="8dp"
 +        android:background="@drawable/liquid_panel"
-+        android:padding="6dp">
++        android:padding="8dp">
          <ImageView
              android:id="@+id/action_tab"
              android:layout_width="0dp"
@@ -3692,11 +4525,11 @@ index be8cb2e..61555d2 100644
 +            app:tint="@color/liquid_muted"
              android:layout_weight="1"
 -            android:contentDescription="Tab" />
-+            android:contentDescription="Tab"
++            android:contentDescription="@string/obs_tab_key"
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
 +            android:layout_marginEnd="8dp"
-+            android:textSize="13sp"
++            android:focusable="true"
 +            android:minHeight="@dimen/obs_target" />
          <ImageView
              android:id="@+id/action_undo"
@@ -3715,7 +4548,7 @@ index be8cb2e..61555d2 100644
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
 +            android:layout_marginEnd="8dp"
-+            android:textSize="13sp"
++            android:focusable="true"
 +            android:minHeight="@dimen/obs_target" />
          <ImageView
              android:id="@+id/action_redo"
@@ -3734,7 +4567,7 @@ index be8cb2e..61555d2 100644
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
 +            android:layout_marginEnd="8dp"
-+            android:textSize="13sp"
++            android:focusable="true"
 +            android:minHeight="@dimen/obs_target" />
          <ImageView
              android:id="@+id/action_format"
@@ -3752,8 +4585,7 @@ index be8cb2e..61555d2 100644
 +            android:contentDescription="@string/flow_format"
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
-+            android:layout_marginEnd="8dp"
-+            android:textSize="13sp"
++            android:focusable="true"
 +            android:minHeight="@dimen/obs_target" />
      </LinearLayout>
 -    <FrameLayout
@@ -4021,7 +4853,7 @@ index 79d38a8..81de58c 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_group_item.xml b/app/src/main/res/layout/layout_group_item.xml
-index c78a303..06cbe98 100644
+index c78a303..eacd741 100644
 --- a/app/src/main/res/layout/layout_group_item.xml
 +++ b/app/src/main/res/layout/layout_group_item.xml
 @@ -6,10 +6,13 @@
@@ -4062,16 +4894,19 @@ index c78a303..06cbe98 100644
          <LinearLayout
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
-@@ -45,7 +42,7 @@
+@@ -43,9 +40,8 @@
+                     android:layout_height="wrap_content"
+                     android:textAppearance="?android:attr/textAppearanceMedium"
                      android:textColor="@color/liquid_ink"
-                     android:textStyle="bold"
-                     tools:text="@string/group_name"
+-                    android:textStyle="bold"
+-                    tools:text="@string/group_name"
 -                    android:textSize="18sp"
++                        tools:text="@string/group_name"
 +                    android:textSize="16sp"
                      android:fontFamily="sans-serif-medium"
                      android:ellipsize="end"
                      android:maxLines="3" />
-@@ -56,40 +53,41 @@
+@@ -56,40 +52,42 @@
                      android:textAppearance="?android:attr/textAppearanceSmall"
                      android:textColor="@color/liquid_muted"
                      tools:text="user name"
@@ -4084,10 +4919,12 @@ index c78a303..06cbe98 100644
              <androidx.appcompat.widget.AppCompatImageView
                  android:id="@+id/edit"
 -                android:layout_width="46dp"
+-                android:layout_height="48dp"
 +                android:layout_width="@dimen/obs_target"
-                 android:layout_height="48dp"
++                android:layout_height="@dimen/obs_target"
                  android:layout_gravity="top"
-                 android:background="?attr/selectableItemBackgroundBorderless"
+-                android:background="?attr/selectableItemBackgroundBorderless"
++                android:background="@drawable/flow_touch"
                  android:contentDescription="@string/edit"
                  android:focusable="true"
 -                android:padding="11dp"
@@ -4099,11 +4936,14 @@ index c78a303..06cbe98 100644
              <androidx.appcompat.widget.AppCompatImageView
                  android:id="@+id/options"
 -                android:layout_width="46dp"
+-                android:layout_height="48dp"
++                android:layout_marginStart="8dp"
 +                android:contentDescription="@string/group_settings"
 +                android:layout_width="@dimen/obs_target"
-                 android:layout_height="48dp"
++                android:layout_height="@dimen/obs_target"
                  android:layout_gravity="top"
-                 android:background="?attr/selectableItemBackgroundBorderless"
+-                android:background="?attr/selectableItemBackgroundBorderless"
++                android:background="@drawable/flow_touch"
                  android:focusable="true"
                  android:nextFocusLeft="@+id/container"
 -                android:padding="11dp"
@@ -4161,10 +5001,10 @@ index c78a303..06cbe98 100644
      </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
 diff --git a/app/src/main/res/layout/layout_group_list.xml b/app/src/main/res/layout/layout_group_list.xml
-index 45c0f65..436c405 100644
+index 45c0f65..c53428b 100644
 --- a/app/src/main/res/layout/layout_group_list.xml
 +++ b/app/src/main/res/layout/layout_group_list.xml
-@@ -11,111 +11,110 @@
+@@ -11,111 +11,85 @@
          layout="@layout/layout_appbar"
          android:layout_width="match_parent"
          android:layout_height="wrap_content" />
@@ -4212,18 +5052,12 @@ index 45c0f65..436c405 100644
              android:orientation="horizontal"
              android:gravity="center_vertical">
 -            <TextView
-+            <TextView style="@style/ObsCommand"
++            <TextView style="@style/ObsCommand.Shortcut"
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
 +                android:layout_marginEnd="8dp"
-+                android:paddingStart="8dp"
-+                android:paddingEnd="8dp"
-+                android:paddingTop="12dp"
-+                android:paddingBottom="12dp"
 +                android:drawableTop="@drawable/obs_ic_scan"
-+                android:drawablePadding="8dp"
-+                android:textSize="13sp"
                  android:text="@string/flow_scan"
 -                android:textSize="14sp"
 -                android:textColor="@color/liquid_accent"
@@ -4239,18 +5073,12 @@ index 45c0f65..436c405 100644
 -                android:layout_marginEnd="6dp" />
 -            <TextView
 +                android:id="@+id/flow_scan" />
-+            <TextView style="@style/ObsCommand"
++            <TextView style="@style/ObsCommand.Shortcut"
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
 +                android:layout_marginEnd="8dp"
-+                android:paddingStart="8dp"
-+                android:paddingEnd="8dp"
-+                android:paddingTop="12dp"
-+                android:paddingBottom="12dp"
 +                android:drawableTop="@drawable/obs_ic_clipboard"
-+                android:drawablePadding="8dp"
-+                android:textSize="13sp"
                  android:text="@string/flow_paste"
 -                android:textSize="14sp"
 -                android:textColor="@color/liquid_accent"
@@ -4266,18 +5094,12 @@ index 45c0f65..436c405 100644
 -                android:layout_marginEnd="6dp" />
 -            <TextView
 +                android:id="@+id/flow_clip" />
-+            <TextView style="@style/ObsCommand"
++            <TextView style="@style/ObsCommand.Shortcut"
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
 +                android:layout_marginEnd="8dp"
-+                android:paddingStart="8dp"
-+                android:paddingEnd="8dp"
-+                android:paddingTop="12dp"
-+                android:paddingBottom="12dp"
 +                android:drawableTop="@drawable/obs_ic_file"
-+                android:drawablePadding="8dp"
-+                android:textSize="13sp"
                  android:text="@string/flow_file"
 -                android:textSize="14sp"
 -                android:textColor="@color/liquid_accent"
@@ -4293,18 +5115,11 @@ index 45c0f65..436c405 100644
 -                android:layout_marginEnd="6dp" />
 -            <TextView
 +                android:id="@+id/flow_import" />
-+            <TextView style="@style/ObsCommand"
++            <TextView style="@style/ObsCommand.Shortcut"
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
-+                android:layout_marginEnd="8dp"
-+                android:paddingStart="8dp"
-+                android:paddingEnd="8dp"
-+                android:paddingTop="12dp"
-+                android:paddingBottom="12dp"
 +                android:drawableTop="@drawable/obs_ic_nodes"
-+                android:drawablePadding="8dp"
-+                android:textSize="13sp"
                  android:text="@string/flow_groups"
 -                android:textSize="14sp"
 -                android:textColor="@color/liquid_accent"
@@ -4407,12 +5222,15 @@ index 87c6a5d..ff56a15 100644
 +        android:paddingBottom="6dp" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_loading.xml b/app/src/main/res/layout/layout_loading.xml
-index 809c3b3..1b8e56b 100644
+index 809c3b3..4738872 100644
 --- a/app/src/main/res/layout/layout_loading.xml
 +++ b/app/src/main/res/layout/layout_loading.xml
-@@ -8,11 +8,6 @@
+@@ -6,13 +6,8 @@
+     android:layout_width="match_parent"
+     android:layout_height="wrap_content"
      android:orientation="vertical"
-     android:padding="18dp"
+-    android:padding="18dp"
++    android:padding="@dimen/obs_gutter"
      android:background="@drawable/liquid_panel">
 -    <com.google.android.material.progressindicator.LinearProgressIndicator
 -        android:layout_width="match_parent"
@@ -4422,8 +5240,11 @@ index 809c3b3..1b8e56b 100644
      <androidx.core.widget.NestedScrollView
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
-@@ -22,7 +17,12 @@
+@@ -20,9 +15,15 @@
+         android:padding="16dp">
+         <TextView
              android:id="@+id/loadingText"
++            android:accessibilityLiveRegion="polite"
              android:layout_width="wrap_content"
              android:layout_height="wrap_content"
 -            android:text="Loading..."
@@ -4437,10 +5258,10 @@ index 809c3b3..1b8e56b 100644
 +        app:indicatorColor="?selectedColorPrimary" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_logcat.xml b/app/src/main/res/layout/layout_logcat.xml
-index 8784dfe..4448bea 100644
+index 8784dfe..d7dec9a 100644
 --- a/app/src/main/res/layout/layout_logcat.xml
 +++ b/app/src/main/res/layout/layout_logcat.xml
-@@ -15,9 +15,9 @@
+@@ -15,40 +15,67 @@
          android:layout_height="wrap_content"
          android:orientation="horizontal"
          android:gravity="center_vertical"
@@ -4451,8 +5272,12 @@ index 8784dfe..4448bea 100644
 +        android:paddingTop="12dp">
          <EditText
              android:layout_width="0dp"
-             android:layout_height="48dp"
-@@ -27,28 +27,53 @@
+-            android:layout_height="48dp"
++            android:layout_height="wrap_content"
++            android:minHeight="@dimen/obs_target"
+             android:id="@+id/flow_filter"
+             android:hint="@string/flow_logs"
+             android:textColor="@color/liquid_ink"
              android:textColorHint="@color/liquid_muted"
              android:singleLine="true"
              android:inputType="textFilter"
@@ -4480,6 +5305,7 @@ index 8784dfe..4448bea 100644
 +        android:fontFamily="sans-serif-medium"
 +        android:padding="8dp"
 +        android:id="@+id/obs_count"
++        android:accessibilityLiveRegion="polite"
 +        android:layout_marginStart="8dp" />
 +    <ScrollView
 +        android:id="@+id/scroolview"
@@ -4520,12 +5346,14 @@ index 8784dfe..4448bea 100644
      <HorizontalScrollView
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
-@@ -58,83 +83,31 @@
+@@ -57,84 +84,32 @@
+         android:paddingStart="12dp"
          android:paddingEnd="12dp"
          android:clipToPadding="false"
-         android:layout_marginTop="9dp"
+-        android:layout_marginTop="9dp"
 -        android:layout_marginBottom="6dp">
-+        android:layout_marginBottom="6dp"
++        android:layout_marginTop="8dp"
++        android:layout_marginBottom="8dp"
 +        android:paddingTop="6dp"
 +        android:paddingBottom="6dp">
          <LinearLayout
@@ -5054,7 +5882,7 @@ index f79fdf7..f94d6a3 100644
      </LinearLayout>
  </androidx.core.widget.NestedScrollView>
 diff --git a/app/src/main/res/layout/layout_password_dialog.xml b/app/src/main/res/layout/layout_password_dialog.xml
-index 58378f2..d5170f2 100644
+index 58378f2..38bc10c 100644
 --- a/app/src/main/res/layout/layout_password_dialog.xml
 +++ b/app/src/main/res/layout/layout_password_dialog.xml
 @@ -5,8 +5,8 @@
@@ -5068,29 +5896,24 @@ index 58378f2..d5170f2 100644
      android:overScrollMode="ifContentScrolls">
      <LinearLayout
          android:layout_width="match_parent"
-@@ -14,7 +14,7 @@
+@@ -14,15 +14,7 @@
          android:orientation="vertical"
          android:padding="16dp"
          android:background="@drawable/liquid_panel"
 -        android:layout_margin="14dp">
-+        android:layout_margin="10dp">
-         <TextView
-             android:layout_width="match_parent"
-             android:layout_height="wrap_content"
-@@ -22,7 +22,11 @@
-             android:textSize="14sp"
-             android:textColor="@color/liquid_muted"
-             android:lineSpacingExtra="3dp"
+-        <TextView
+-            android:layout_width="match_parent"
+-            android:layout_height="wrap_content"
+-            android:text="@string/flow_fields"
+-            android:textSize="14sp"
+-            android:textColor="@color/liquid_muted"
+-            android:lineSpacingExtra="3dp"
 -            android:paddingBottom="6dp"></TextView>
-+            android:paddingBottom="6dp" />
-+        <View
-+            android:layout_width="match_parent"
-+            android:layout_height="1dp"
-+            android:background="@color/liquid_line" />
++        android:layout_margin="8dp">
          <TextView
              android:id="@android:id/message"
              style="?android:attr/textAppearanceSmall"
-@@ -35,10 +39,10 @@
+@@ -35,19 +27,21 @@
          <com.google.android.material.textfield.TextInputLayout
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
@@ -5098,15 +5921,28 @@ index 58378f2..d5170f2 100644
 -            android:layout_marginLeft="20dp"
 -            android:layout_marginEnd="20dp"
 -            android:layout_marginRight="20dp"
-+            android:layout_marginStart="10dp"
-+            android:layout_marginLeft="10dp"
-+            android:layout_marginEnd="10dp"
-+            android:layout_marginRight="10dp"
++            android:layout_marginStart="8dp"
++            android:layout_marginLeft="8dp"
++            android:layout_marginEnd="8dp"
++            android:layout_marginRight="8dp"
              android:orientation="vertical"
-             app:passwordToggleEnabled="true">
+-            app:passwordToggleEnabled="true">
++            android:id="@+id/obs_secret_input"
++            android:hint="@string/flow_fields"
++            app:endIconMode="password_toggle">
              <com.google.android.material.textfield.TextInputEditText
+                 android:id="@android:id/edit"
+                 android:layout_width="match_parent"
+                 android:layout_height="wrap_content"
+                 android:inputType="textPassword"
+                 android:minHeight="48dp"
+-                android:paddingTop="12dp"
++                android:paddingTop="16dp"
+                 android:singleLine="true"
+                 android:typeface="monospace" />
+         </com.google.android.material.textfield.TextInputLayout>
 diff --git a/app/src/main/res/layout/layout_profile.xml b/app/src/main/res/layout/layout_profile.xml
-index 498f983..2e1b814 100644
+index 498f983..a1e37ff 100644
 --- a/app/src/main/res/layout/layout_profile.xml
 +++ b/app/src/main/res/layout/layout_profile.xml
 @@ -6,12 +6,15 @@
@@ -5145,7 +5981,7 @@ index 498f983..2e1b814 100644
              android:orientation="horizontal"
              android:visibility="invisible"
              tools:visibility="visible" />
-@@ -33,44 +37,73 @@
+@@ -33,90 +37,127 @@
              android:layout_height="wrap_content"
              android:orientation="vertical"
              android:layout_weight="1"
@@ -5155,8 +5991,8 @@ index 498f983..2e1b814 100644
 -            android:paddingBottom="14dp">
 +            android:paddingStart="12dp"
 +            android:paddingEnd="8dp"
-+            android:paddingTop="6dp"
-+            android:paddingBottom="7dp">
++            android:paddingTop="8dp"
++            android:paddingBottom="8dp">
              <LinearLayout
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
@@ -5168,6 +6004,26 @@ index 498f983..2e1b814 100644
 +                <LinearLayout
                      android:layout_width="0dp"
                      android:layout_height="wrap_content"
+-                    android:textAppearance="?android:attr/textAppearanceSmall"
+-                    android:textColor="@color/liquid_ink"
+-                    android:textStyle="bold"
+-                    tools:text="@string/profile_name"
+-                    android:layout_weight="1"
+-                    android:textSize="17sp"
+-                    android:fontFamily="sans-serif-medium"
+-                    android:ellipsize="end"
+-                    android:maxLines="3" />
+-                <androidx.appcompat.widget.AppCompatImageView
+-                    android:id="@+id/edit"
+-                    android:layout_width="46dp"
+-                    android:layout_height="48dp"
+-                    android:layout_gravity="top"
+-                    android:background="?attr/selectableItemBackgroundBorderless"
+-                    android:contentDescription="@string/edit"
+-                    android:focusable="true"
+-                    android:padding="11dp"
+-                    app:srcCompat="@drawable/ic_image_edit"
+-                    app:tint="@color/liquid_accent" />
 +                    android:orientation="vertical"
 +                    android:gravity="center_vertical"
 +                    android:layout_weight="1">
@@ -5177,12 +6033,11 @@ index 498f983..2e1b814 100644
 +                        android:layout_height="wrap_content"
 +                        android:textAppearance="?android:attr/textAppearanceSmall"
 +                        android:textColor="@color/liquid_ink"
-+                        android:textStyle="bold"
-+                        tools:text="@string/profile_name"
++                                tools:text="@string/profile_name"
 +                        android:textSize="16sp"
 +                        android:fontFamily="sans-serif-medium"
 +                        android:ellipsize="end"
-+                        android:maxLines="1" />
++                        android:maxLines="2" />
 +                    <TextView
 +                        android:id="@+id/profile_type"
 +                        android:layout_width="wrap_content"
@@ -5195,80 +6050,130 @@ index 498f983..2e1b814 100644
 +                        android:ellipsize="end"
 +                        android:maxLines="3" />
 +                </LinearLayout>
-+                <TextView
-+                    android:id="@+id/profile_status"
-+                    android:layout_width="wrap_content"
-+                    android:layout_height="wrap_content"
-                     android:textAppearance="?android:attr/textAppearanceSmall"
--                    android:textColor="@color/liquid_ink"
--                    android:textStyle="bold"
--                    tools:text="@string/profile_name"
--                    android:layout_weight="1"
--                    android:textSize="17sp"
--                    android:fontFamily="sans-serif-medium"
-+                    android:textColor="@color/liquid_deep"
-+                    android:textSize="14sp"
-+                    android:fontFamily="sans-serif"
-                     android:ellipsize="end"
--                    android:maxLines="3" />
-+                    android:maxLines="2"
-+                    android:maxWidth="106dp"
-+                    android:fontFeatureSettings="tnum" />
-                 <androidx.appcompat.widget.AppCompatImageView
-                     android:id="@+id/edit"
--                    android:layout_width="46dp"
-+                    android:layout_width="@dimen/obs_target"
-                     android:layout_height="48dp"
-                     android:layout_gravity="top"
-                     android:background="?attr/selectableItemBackgroundBorderless"
-                     android:contentDescription="@string/edit"
-                     android:focusable="true"
--                    android:padding="11dp"
--                    app:srcCompat="@drawable/ic_image_edit"
--                    app:tint="@color/liquid_accent" />
-+                    android:padding="12dp"
-+                    app:srcCompat="@drawable/obs_ic_edit"
-+                    app:tint="@color/liquid_muted" />
                  <LinearLayout
-                     android:id="@+id/share"
--                    android:layout_width="wrap_content"
--                    android:layout_height="wrap_content"
-+                    android:layout_width="@dimen/obs_target"
-+                    android:layout_height="@dimen/obs_target"
-                     android:layout_gravity="top"
-                     android:background="?attr/selectableItemBackgroundBorderless"
-                     android:contentDescription="@string/share"
-@@ -90,16 +123,16 @@
+-                    android:id="@+id/share"
+                     android:layout_width="wrap_content"
+                     android:layout_height="wrap_content"
+-                    android:layout_gravity="top"
+-                    android:background="?attr/selectableItemBackgroundBorderless"
+-                    android:contentDescription="@string/share"
+-                    android:focusable="true"
+-                    android:nextFocusLeft="@+id/container">
++                    android:layout_gravity="end|center_vertical"
++                    android:gravity="center_vertical"
++                    android:orientation="horizontal">
++                    <androidx.appcompat.widget.AppCompatImageView
++                        android:id="@+id/edit"
++                        android:layout_width="@dimen/obs_target"
++                        android:layout_height="@dimen/obs_target"
++                        android:layout_gravity="top"
++                        android:background="@drawable/flow_touch"
++                        android:contentDescription="@string/edit"
++                        android:focusable="true"
++                        android:padding="12dp"
++                        app:srcCompat="@drawable/obs_ic_edit"
++                        app:tint="@color/liquid_muted" />
+                     <LinearLayout
+-                        android:id="@+id/share_layer"
+-                        android:layout_width="match_parent"
+-                        android:layout_height="match_parent"
+-                        android:padding="12dp">
+-                        <androidx.appcompat.widget.AppCompatImageView
+-                            android:id="@+id/shareIcon"
+-                            android:layout_width="wrap_content"
+-                            android:layout_height="wrap_content"
+-                            app:srcCompat="@drawable/ic_social_share" />
++                        android:id="@+id/share"
++                        android:layout_marginStart="8dp"
++                        android:layout_width="@dimen/obs_target"
++                        android:layout_height="@dimen/obs_target"
++                        android:layout_gravity="top"
++                        android:background="@drawable/flow_touch"
++                        android:contentDescription="@string/share"
++                        android:focusable="true"
++                        android:nextFocusLeft="@+id/container">
++                        <LinearLayout
++                            android:id="@+id/share_layer"
++                            android:layout_width="match_parent"
++                            android:layout_height="match_parent"
++                            android:padding="12dp">
++                            <androidx.appcompat.widget.AppCompatImageView
++                                android:id="@+id/shareIcon"
++                                android:importantForAccessibility="no"
++                                android:layout_width="wrap_content"
++                                android:layout_height="wrap_content"
++                                app:srcCompat="@drawable/ic_social_share" />
++                        </LinearLayout>
+                     </LinearLayout>
++                    <androidx.appcompat.widget.AppCompatImageView
++                        android:id="@+id/remove"
++                        android:layout_marginStart="8dp"
++                        android:layout_width="@dimen/obs_target"
++                        android:layout_height="@dimen/obs_target"
++                        android:layout_gravity="top"
++                        android:background="@drawable/flow_touch"
++                        android:contentDescription="@string/delete"
++                        android:focusable="true"
++                        android:padding="12dp"
++                        android:visibility="gone"
++                        app:srcCompat="@drawable/ic_action_delete"
++                        app:tint="@color/liquid_muted" />
                  </LinearLayout>
-                 <androidx.appcompat.widget.AppCompatImageView
-                     android:id="@+id/remove"
+-                <androidx.appcompat.widget.AppCompatImageView
+-                    android:id="@+id/remove"
 -                    android:layout_width="46dp"
-+                    android:layout_width="@dimen/obs_target"
-                     android:layout_height="48dp"
-                     android:layout_gravity="top"
-                     android:background="?attr/selectableItemBackgroundBorderless"
-                     android:contentDescription="@string/delete"
-                     android:focusable="true"
+-                    android:layout_height="48dp"
+-                    android:layout_gravity="top"
+-                    android:background="?attr/selectableItemBackgroundBorderless"
+-                    android:contentDescription="@string/delete"
+-                    android:focusable="true"
 -                    android:padding="11dp"
-+                    android:padding="12dp"
-                     android:visibility="gone"
-                     app:srcCompat="@drawable/ic_action_delete"
+-                    android:visibility="gone"
+-                    app:srcCompat="@drawable/ic_action_delete"
 -                    app:tint="@color/liquid_accent" />
-+                    app:tint="@color/liquid_muted" />
              </LinearLayout>
++            <TextView
++                android:id="@+id/profile_status"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:textAppearance="?android:attr/textAppearanceSmall"
++                android:textColor="@color/liquid_deep"
++                android:textSize="14sp"
++                android:fontFamily="sans-serif"
++                android:ellipsize="end"
++                android:maxLines="3"
++                android:visibility="gone"
++                android:gravity="start|center_vertical"
++                android:fontFeatureSettings="tnum" />
              <LinearLayout
                  android:layout_width="match_parent"
-@@ -116,7 +149,7 @@
+                 android:layout_height="wrap_content"
+-                android:orientation="horizontal"
+-                android:gravity="center_vertical"
++                android:orientation="vertical"
+                 android:visibility="gone"
+                 android:paddingBottom="8dp">
+                 <TextView
+                     android:id="@+id/profile_address"
+-                    android:layout_width="0dp"
++                    android:layout_width="match_parent"
+                     android:layout_height="wrap_content"
+-                    android:text="@string/server_address"
++                    tools:text="@string/server_address"
                      android:textAppearance="?android:attr/textAppearanceSmall"
                      android:textColor="@color/liquid_muted"
-                     android:layout_weight="1"
+-                    android:layout_weight="1"
 -                    android:textSize="13sp"
 +                    android:textSize="14sp"
                      android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3" />
-@@ -127,46 +160,12 @@
-                     android:text="@string/traffic"
+@@ -124,49 +165,15 @@
+                     android:id="@+id/traffic_text"
+                     android:layout_width="wrap_content"
+                     android:layout_height="wrap_content"
+-                    android:text="@string/traffic"
++                    tools:text="@string/traffic"
                      android:textAppearance="?android:attr/textAppearanceSmall"
                      android:textColor="@color/liquid_muted"
 -                    android:textSize="12sp"
@@ -5495,7 +6400,7 @@ index 2205185..6fc18e1 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_route_item.xml b/app/src/main/res/layout/layout_route_item.xml
-index 506ee13..eed9132 100644
+index 506ee13..7eeb4d2 100644
 --- a/app/src/main/res/layout/layout_route_item.xml
 +++ b/app/src/main/res/layout/layout_route_item.xml
 @@ -6,10 +6,13 @@
@@ -5515,7 +6420,7 @@ index 506ee13..eed9132 100644
      app:strokeWidth="1dp"
      app:strokeColor="@color/liquid_line">
      <LinearLayout
-@@ -17,32 +20,50 @@
+@@ -17,64 +20,73 @@
          android:layout_height="wrap_content"
          android:orientation="vertical"
          android:paddingStart="16dp"
@@ -5557,8 +6462,7 @@ index 506ee13..eed9132 100644
 +                    android:layout_height="wrap_content"
 +                    android:textAppearance="?android:attr/textAppearanceSmall"
 +                    android:textColor="@color/liquid_ink"
-+                    android:textStyle="bold"
-+                    tools:text="@string/profile_name"
++                        tools:text="@string/profile_name"
 +                    android:textSize="16sp"
 +                    android:fontFamily="sans-serif-medium"
 +                    android:ellipsize="end"
@@ -5578,11 +6482,14 @@ index 506ee13..eed9132 100644
              <androidx.appcompat.widget.AppCompatImageView
                  android:id="@+id/subscription"
 -                android:layout_width="46dp"
+-                android:layout_height="48dp"
 +                android:layout_width="@dimen/obs_target"
-                 android:layout_height="48dp"
++                android:layout_height="@dimen/obs_target"
                  android:layout_gravity="top"
-                 android:background="?attr/selectableItemBackgroundBorderless"
-@@ -51,30 +72,22 @@
+-                android:background="?attr/selectableItemBackgroundBorderless"
++                android:background="@drawable/flow_touch"
+                 android:contentDescription="@string/subscriptions"
+                 android:focusable="true"
                  android:padding="11dp"
                  android:visibility="gone"
                  app:srcCompat="@drawable/ic_file_cloud_queue"
@@ -5618,7 +6525,7 @@ index 506ee13..eed9132 100644
              <LinearLayout
                  android:layout_width="0dp"
                  android:layout_height="wrap_content"
-@@ -85,9 +98,12 @@
+@@ -85,9 +97,12 @@
                      android:layout_width="wrap_content"
                      android:layout_height="wrap_content"
                      android:textAppearance="?android:attr/textAppearanceSmall"
@@ -5634,15 +6541,39 @@ index 506ee13..eed9132 100644
                      android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3"
-@@ -117,15 +133,15 @@
+@@ -95,10 +110,10 @@
+             </LinearLayout>
+             <LinearLayout
+                 android:id="@+id/share"
+-                android:layout_width="wrap_content"
+-                android:layout_height="wrap_content"
++                android:layout_width="@dimen/obs_target"
++                android:layout_height="@dimen/obs_target"
+                 android:layout_gravity="top"
+-                android:background="?attr/selectableItemBackgroundBorderless"
++                android:background="@drawable/flow_touch"
+                 android:contentDescription="@string/share"
+                 android:focusable="true"
+                 android:nextFocusLeft="@+id/container"
+@@ -110,6 +125,7 @@
+                     android:padding="12dp">
+                     <androidx.appcompat.widget.AppCompatImageView
+                         android:id="@+id/shareIcon"
++                        android:importantForAccessibility="no"
+                         android:layout_width="wrap_content"
+                         android:layout_height="wrap_content"
+                         app:srcCompat="@drawable/ic_social_share" />
+@@ -117,15 +133,25 @@
              </LinearLayout>
              <androidx.appcompat.widget.AppCompatImageView
                  android:id="@+id/edit"
 -                android:layout_width="46dp"
+-                android:layout_height="48dp"
 +                android:layout_width="@dimen/obs_target"
-                 android:layout_height="48dp"
++                android:layout_height="@dimen/obs_target"
                  android:layout_gravity="top"
-                 android:background="?attr/selectableItemBackgroundBorderless"
+-                android:background="?attr/selectableItemBackgroundBorderless"
++                android:background="@drawable/flow_touch"
                  android:contentDescription="@string/edit"
                  android:focusable="true"
 -                android:padding="11dp"
@@ -5651,14 +6582,24 @@ index 506ee13..eed9132 100644
 +                android:padding="12dp"
 +                app:srcCompat="@drawable/obs_ic_edit"
 +                app:tint="@color/liquid_muted" />
++            <ImageButton
++                android:id="@+id/row_actions"
++                android:layout_width="@dimen/obs_target"
++                android:layout_height="@dimen/obs_target"
++                android:layout_marginStart="8dp"
++                android:background="@drawable/flow_touch"
++                android:contentDescription="@string/obs_more_actions"
++                android:padding="12dp"
++                app:srcCompat="@drawable/obs_ic_more"
++                app:tint="@color/liquid_muted" />
          </LinearLayout>
      </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
 diff --git a/app/src/main/res/layout/layout_scanner.xml b/app/src/main/res/layout/layout_scanner.xml
-index 18dcb2d..ec46ef2 100644
+index 18dcb2d..3ddfbb1 100644
 --- a/app/src/main/res/layout/layout_scanner.xml
 +++ b/app/src/main/res/layout/layout_scanner.xml
-@@ -10,27 +10,14 @@
+@@ -10,19 +10,6 @@
          layout="@layout/layout_appbar"
          android:layout_width="match_parent"
          android:layout_height="wrap_content" />
@@ -5678,13 +6619,12 @@ index 18dcb2d..ec46ef2 100644
      <LinearLayout
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
-         android:orientation="horizontal"
+@@ -30,7 +17,7 @@
          android:gravity="center_vertical"
          android:padding="16dp"
--        android:background="@drawable/liquid_panel"
+         android:background="@drawable/liquid_panel"
 -        android:layout_margin="12dp">
-+        android:background="@color/liquid_solid"
-+        android:layout_margin="10dp">
++        android:layout_margin="@dimen/obs_gutter">
          <LinearLayout
              android:layout_width="0dp"
              android:layout_height="wrap_content"
@@ -5697,13 +6637,15 @@ index 18dcb2d..ec46ef2 100644
          </LinearLayout>
          <ImageView
              android:id="@+id/ivFlashlight"
-@@ -51,8 +38,21 @@
+@@ -51,8 +38,22 @@
              android:layout_height="52dp"
              android:layout_gravity="center"
              android:src="@drawable/zxl_flashlight_selector"
 -            android:padding="10dp"
+-            android:background="@drawable/flow_chip"
 +            android:padding="12dp"
-             android:background="@drawable/flow_chip"
++            android:focusable="true"
++            android:background="@drawable/nova_tonal"
              android:contentDescription="@string/flow_flash" />
      </LinearLayout>
 +    <FrameLayout
@@ -5756,10 +6698,14 @@ index 013cf53..0218042 100644
 \ No newline at end of file
 +</LinearLayout>
 diff --git a/app/src/main/res/layout/layout_stun.xml b/app/src/main/res/layout/layout_stun.xml
-index d072cfa..4928b22 100644
+index d072cfa..4ef53b1 100644
 --- a/app/src/main/res/layout/layout_stun.xml
 +++ b/app/src/main/res/layout/layout_stun.xml
-@@ -39,15 +39,7 @@
+@@ -36,18 +36,11 @@
+                         android:layout_width="match_parent"
+                         android:layout_height="wrap_content"
+                         android:text="@string/flow_server"
++                        android:labelFor="@+id/nat_stun_server"
                          android:textSize="18sp"
                          android:textColor="@color/liquid_ink"
                          android:fontFamily="sans-serif-medium"
@@ -5776,14 +6722,15 @@ index d072cfa..4928b22 100644
                      <EditText
                          android:id="@+id/nat_stun_server"
                          android:layout_width="match_parent"
-@@ -57,9 +49,17 @@
+@@ -57,9 +50,18 @@
                          android:text="stun.voipgate.com:3478"
                          android:padding="12dp"
                          android:singleLine="true"
 -                        android:minHeight="52dp"
 -                        android:background="@drawable/flow_chip"
 +                        android:minHeight="56dp"
-+                        android:background="@drawable/liquid_panel"
++                        android:imeOptions="actionDone"
++                        android:background="@drawable/obs_input"
                          android:textColor="@color/liquid_ink" />
 +                    <TextView
 +                        android:layout_width="match_parent"
@@ -5796,7 +6743,7 @@ index d072cfa..4928b22 100644
                  </LinearLayout>
                  <LinearLayout
                      android:layout_width="match_parent"
-@@ -75,7 +75,7 @@
+@@ -75,20 +77,23 @@
                          android:textSize="18sp"
                          android:textColor="@color/liquid_ink"
                          android:fontFamily="sans-serif-medium"
@@ -5804,8 +6751,9 @@ index d072cfa..4928b22 100644
 +                        android:paddingBottom="6dp" />
                      <TextView
                          android:id="@+id/nat_result"
++                        android:accessibilityLiveRegion="polite"
                          android:layout_width="match_parent"
-@@ -83,7 +83,8 @@
+                         android:layout_height="wrap_content"
                          android:textIsSelectable="true"
                          android:fontFamily="monospace"
                          android:minHeight="82dp"
@@ -5815,7 +6763,13 @@ index d072cfa..4928b22 100644
                  </LinearLayout>
              </LinearLayout>
          </androidx.core.widget.NestedScrollView>
-@@ -104,17 +105,20 @@
+         <LinearLayout
+             android:id="@+id/wait_layout"
++            android:accessibilityLiveRegion="polite"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+             android:gravity="center"
+@@ -104,17 +109,20 @@
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
              android:orientation="vertical"
@@ -5880,9 +6834,18 @@ index ebc86eb..e0a90ee 100644
          android:id="@+id/tools_pager"
          android:layout_width="match_parent"
 diff --git a/app/src/main/res/layout/layout_urltest_preference_dialog.xml b/app/src/main/res/layout/layout_urltest_preference_dialog.xml
-index d3ea5b6..dfdb360 100644
+index d3ea5b6..0343e15 100644
 --- a/app/src/main/res/layout/layout_urltest_preference_dialog.xml
 +++ b/app/src/main/res/layout/layout_urltest_preference_dialog.xml
+@@ -11,7 +11,7 @@
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+         android:orientation="vertical"
+-        android:padding="14dp">
++        android:padding="16dp">
+         <LinearLayout
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
 @@ -23,10 +23,10 @@
                  android:id="@+id/input_layout"
                  android:layout_width="match_parent"
@@ -5891,14 +6854,19 @@ index d3ea5b6..dfdb360 100644
 -                android:layout_marginLeft="20dp"
 -                android:layout_marginEnd="20dp"
 -                android:layout_marginRight="20dp"
-+                android:layout_marginStart="10dp"
-+                android:layout_marginLeft="10dp"
-+                android:layout_marginEnd="10dp"
-+                android:layout_marginRight="10dp"
++                android:layout_marginStart="8dp"
++                android:layout_marginLeft="8dp"
++                android:layout_marginEnd="8dp"
++                android:layout_marginRight="8dp"
                  android:orientation="vertical">
                  <com.google.android.material.textfield.TextInputEditText
                      android:id="@android:id/edit"
-@@ -38,6 +38,10 @@
+@@ -34,23 +34,29 @@
+                     android:layout_height="wrap_content"
+                     android:inputType="textUri|textMultiLine"
+                     android:minHeight="48dp"
+-                    android:paddingTop="12dp"
++                    android:paddingTop="16dp"
                      android:typeface="monospace" />
              </com.google.android.material.textfield.TextInputLayout>
          </LinearLayout>
@@ -5908,21 +6876,38 @@ index d3ea5b6..dfdb360 100644
 +            android:background="@color/liquid_line" />
          <LinearLayout
              android:id="@+id/concurrent_layout"
++            android:orientation="vertical"
              android:layout_width="match_parent"
-@@ -45,7 +49,7 @@
+             android:layout_height="wrap_content"
              android:visibility="gone"
              android:background="@drawable/liquid_panel"
-             android:padding="14dp"
+-            android:padding="14dp"
 -            android:layout_marginTop="10dp">
++            android:padding="16dp"
 +            android:layout_marginTop="12dp">
              <TextView
                  style="?android:attr/textAppearanceSmall"
                  android:layout_width="wrap_content"
+                 android:layout_height="wrap_content"
+                 android:text="@string/test_concurrency"
++                android:labelFor="@+id/edit_concurrent"
+                 android:textColor="?android:attr/textColorSecondary" />
+             <com.google.android.material.textfield.TextInputEditText
+                 android:id="@+id/edit_concurrent"
+@@ -58,7 +64,7 @@
+                 android:layout_height="wrap_content"
+                 android:inputType="number"
+                 android:minHeight="48dp"
+-                android:paddingTop="12dp"
++                android:paddingTop="16dp"
+                 android:singleLine="true"
+                 android:typeface="monospace" />
+         </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_webview.xml b/app/src/main/res/layout/layout_webview.xml
-index d66555c..9f3e66c 100644
+index d66555c..1096708 100644
 --- a/app/src/main/res/layout/layout_webview.xml
 +++ b/app/src/main/res/layout/layout_webview.xml
-@@ -10,68 +10,35 @@
+@@ -10,68 +10,40 @@
          layout="@layout/layout_appbar"
          android:layout_width="match_parent"
          android:layout_height="wrap_content" />
@@ -5939,7 +6924,10 @@ index d66555c..9f3e66c 100644
          android:gravity="center_vertical"
 -        android:padding="8dp">
 -        <TextView
-+        android:padding="6dp">
++        android:paddingStart="@dimen/obs_gutter"
++        android:paddingEnd="@dimen/obs_gutter"
++        android:paddingTop="8dp"
++        android:paddingBottom="8dp">
 +        <TextView style="@style/ObsCommand"
              android:layout_width="0dp"
              android:layout_height="wrap_content"
@@ -5977,6 +6965,7 @@ index d66555c..9f3e66c 100644
 -            android:layout_marginEnd="6dp"
 -            android:layout_weight="1"></TextView>
 -        <TextView
++            android:layout_marginStart="8dp"
 +            android:layout_weight="1" />
 +        <TextView style="@style/ObsCommand"
              android:layout_width="0dp"
@@ -5995,6 +6984,7 @@ index d66555c..9f3e66c 100644
 -            android:background="@drawable/flow_touch"
 -            android:layout_marginEnd="6dp"
 -            android:layout_weight="1"></TextView>
++            android:layout_marginStart="8dp"
 +            android:layout_weight="1" />
      </LinearLayout>
 +    <WebView
@@ -6005,10 +6995,10 @@ index d66555c..9f3e66c 100644
 +        android:layout_margin="8dp" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/simple_menu_dropdown_item.xml b/app/src/main/res/layout/simple_menu_dropdown_item.xml
-index 9938c75..8d5b2d7 100644
+index 9938c75..bf4a60a 100644
 --- a/app/src/main/res/layout/simple_menu_dropdown_item.xml
 +++ b/app/src/main/res/layout/simple_menu_dropdown_item.xml
-@@ -1,19 +1,6 @@
+@@ -1,25 +1,17 @@
 -<!-- Copyright (C) 2016 The Android Open Source Project
 -
 -     Licensed under the Apache License, Version 2.0 (the "License");
@@ -6030,13 +7020,18 @@ index 9938c75..8d5b2d7 100644
 +    xmlns:android="http://schemas.android.com/apk/res/android"
      style="?android:attr/spinnerDropDownItemStyle"
      android:layout_width="match_parent"
-     android:layout_height="48dp"
-@@ -22,4 +9,7 @@
+-    android:layout_height="48dp"
+-    android:ellipsize="marquee"
++    android:layout_height="wrap_content"
++    android:ellipsize="end"
+     android:gravity="center"
      android:minWidth="112dp"
      android:paddingEnd="16dp"
      android:paddingStart="16dp"
 -    android:singleLine="true" />
-+    android:singleLine="true"
++    android:maxLines="3"
++    android:paddingTop="8dp"
++    android:paddingBottom="8dp"
 +    android:textSize="14sp"
 +    android:minHeight="@dimen/obs_target"
 +    android:textColor="@color/liquid_ink" />
@@ -6207,7 +7202,7 @@ index 0000000..d163ba2
 +    </group>
 +</vector>
 diff --git a/app/src/main/res/values-night/liquid_colors.xml b/app/src/main/res/values-night/liquid_colors.xml
-index 6f8a06f..32fdaa9 100644
+index 6f8a06f..2f54253 100644
 --- a/app/src/main/res/values-night/liquid_colors.xml
 +++ b/app/src/main/res/values-night/liquid_colors.xml
 @@ -1,13 +1,13 @@
@@ -6230,9 +7225,9 @@ index 6f8a06f..32fdaa9 100644
 +    <color name="liquid_line">#E2E8F0</color>
 +    <color name="liquid_ink">#1E293B</color>
 +    <color name="liquid_muted">#475569</color>
-+    <color name="liquid_accent">#2563EB</color>
++    <color name="liquid_accent">#2055CF</color>
 +    <color name="liquid_selected">#DBEAFE</color>
-+    <color name="liquid_bar">#2563EB</color>
++    <color name="liquid_bar">#2055CF</color>
 +    <color name="liquid_deep">#1E40AF</color>
  </resources>
 diff --git a/app/src/main/res/values-w1200dp/nova_grid.xml b/app/src/main/res/values-w1200dp/nova_grid.xml
@@ -6264,10 +7259,10 @@ index 0000000..c1e16dd
 +</resources>
 diff --git a/app/src/main/res/values-zh/obsidian.xml b/app/src/main/res/values-zh/obsidian.xml
 new file mode 100644
-index 0000000..a3e3a1d
+index 0000000..7e43e78
 --- /dev/null
 +++ b/app/src/main/res/values-zh/obsidian.xml
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,18 @@
 +<resources>
 +    <string name="obs_find">搜索节点或协议</string>
 +    <string name="obs_lines">匹配行数</string>
@@ -6278,12 +7273,16 @@ index 0000000..a3e3a1d
 +    <string name="obs_clear">清除搜索</string>
 +    <string name="obs_about">关于 NekoBox</string>
 +    <string name="obs_show_all">查看全部节点</string>
-+    <string name="obs_empty_nodes">此分组暂无节点。可从上方导入，或在工具栏中手动添加。</string>
++    <string name="obs_empty_nodes">此分组暂无节点。可从上方导入，或点首页右上角的「+」添加。</string>
++    <string name="obs_tab_key">插入制表符</string>
 +    <string name="obs_empty_selection">此分组暂无节点。</string>
 +    <string name="obs_loading">正在加载…</string>
++    <string name="obs_move_up">上移</string>
++    <string name="obs_move_down">下移</string>
++    <string name="obs_more_actions">更多操作</string>
 +</resources>
 diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
-index 43e300e..32fdaa9 100644
+index 43e300e..2f54253 100644
 --- a/app/src/main/res/values/liquid_colors.xml
 +++ b/app/src/main/res/values/liquid_colors.xml
 @@ -1,13 +1,13 @@
@@ -6306,25 +7305,26 @@ index 43e300e..32fdaa9 100644
 +    <color name="liquid_line">#E2E8F0</color>
 +    <color name="liquid_ink">#1E293B</color>
 +    <color name="liquid_muted">#475569</color>
-+    <color name="liquid_accent">#2563EB</color>
++    <color name="liquid_accent">#2055CF</color>
 +    <color name="liquid_selected">#DBEAFE</color>
-+    <color name="liquid_bar">#2563EB</color>
++    <color name="liquid_bar">#2055CF</color>
 +    <color name="liquid_deep">#1E40AF</color>
  </resources>
 diff --git a/app/src/main/res/values/obs_components.xml b/app/src/main/res/values/obs_components.xml
 new file mode 100644
-index 0000000..89a119f
+index 0000000..00a4d4e
 --- /dev/null
 +++ b/app/src/main/res/values/obs_components.xml
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,74 @@
 +<resources>
 +    <!-- Android implementation values; keep touch bounds independent of icon size. -->
++    <item name="obs_settings_query" type="id" />
 +    <dimen name="obs_gutter">16dp</dimen>
 +    <dimen name="obs_target">48dp</dimen>
 +    <dimen name="obs_header">64dp</dimen>
 +    <dimen name="obs_radius">16dp</dimen>
 +    <dimen name="obs_icon">24dp</dimen>
-+    <color name="nova_on_primary_pressed">#36FFFFFF</color>
++    <color name="nova_on_primary_pressed">#1AFFFFFF</color>
 +    <color name="obs_pressed">#212563EB</color>
 +    <color name="obs_danger">#B02A40</color>
 +    <color name="obs_warning">#92500A</color>
@@ -6341,6 +7341,8 @@ index 0000000..89a119f
 +    <style name="ObsCommand">
 +        <item name="android:minWidth">@dimen/obs_target</item>
 +        <item name="android:minHeight">@dimen/obs_target</item>
++        <item name="android:paddingTop">8dp</item>
++        <item name="android:paddingBottom">8dp</item>
 +        <item name="android:paddingStart">12dp</item>
 +        <item name="android:paddingEnd">12dp</item>
 +        <item name="android:gravity">center</item>
@@ -6350,6 +7352,14 @@ index 0000000..89a119f
 +        <item name="android:background">@drawable/nova_tonal</item>
 +        <item name="android:clickable">true</item>
 +        <item name="android:focusable">true</item>
++    </style>
++    <style name="ObsCommand.Shortcut">
++        <item name="android:textSize">13sp</item>
++        <item name="android:paddingStart">8dp</item>
++        <item name="android:paddingEnd">8dp</item>
++        <item name="android:paddingTop">12dp</item>
++        <item name="android:paddingBottom">12dp</item>
++        <item name="android:drawablePadding">8dp</item>
 +    </style>
 +    <style name="ObsCommand.Primary">
 +        <item name="android:textColor">@color/liquid_solid</item>
@@ -6382,10 +7392,10 @@ index 0000000..89a119f
 +</resources>
 diff --git a/app/src/main/res/values/obsidian.xml b/app/src/main/res/values/obsidian.xml
 new file mode 100644
-index 0000000..7b3d72a
+index 0000000..ef93321
 --- /dev/null
 +++ b/app/src/main/res/values/obsidian.xml
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,19 @@
 +<resources>
 +    <color name="obs_green">#066653</color>
 +    <string name="obs_find">Search nodes or protocols</string>
@@ -6397,9 +7407,13 @@ index 0000000..7b3d72a
 +    <string name="obs_clear">Clear search</string>
 +    <string name="obs_about">About NekoBox</string>
 +    <string name="obs_show_all">View all nodes</string>
-+    <string name="obs_empty_nodes">No nodes in this group. Choose an import option above or add a node from the toolbar.</string>
++    <string name="obs_empty_nodes">No nodes in this group. Import above or use + at the top right of Home.</string>
++    <string name="obs_tab_key">Insert tab</string>
 +    <string name="obs_empty_selection">No nodes in this group.</string>
 +    <string name="obs_loading">Loading…</string>
++    <string name="obs_move_up">Move up</string>
++    <string name="obs_move_down">Move down</string>
++    <string name="obs_more_actions">More actions</string>
 +</resources>
 diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
 index 597cb26..fb84f1b 100644
