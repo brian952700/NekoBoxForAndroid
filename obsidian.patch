@@ -270,10 +270,10 @@ index 8a6160d..2d5010a 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-index 6e3a39e..7f9f3ac 100644
+index 6e3a39e..f99ae69 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-@@ -1,77 +1,140 @@
+@@ -1,77 +1,144 @@
  package io.nekohasekai.sagernet.ui
  
  import android.annotation.SuppressLint
@@ -329,6 +329,10 @@ index 6e3a39e..7f9f3ac 100644
 -            setPadding(dp(10), dp(4), dp(10), dp(4))
 +            orientation = LinearLayout.VERTICAL
 +            setPaddingRelative(gutter, ctx.px(8), gutter, ctx.px(12))
++            addOnLayoutChangeListener { v, left, _, right, _, _, _, _, _ ->
++                val inset = maxOf(gutter, (right - left - ctx.px(800)) / 2)
++                if (v.paddingLeft != inset) v.setPadding(inset, v.paddingTop, inset, v.paddingBottom)
++            }
              visibility = View.GONE
          }
 -        column.addView(shelf, -1, -2)
@@ -455,7 +459,7 @@ index 6e3a39e..7f9f3ac 100644
          query.addTextChangedListener { update() }
          val observer = object : RecyclerView.AdapterDataObserver() {
              override fun onChanged() = update()
-@@ -80,10 +143,71 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
+@@ -80,10 +147,74 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
          }
          list.post {
              if (view === column) {
@@ -476,11 +480,14 @@ index 6e3a39e..7f9f3ac 100644
 +@SuppressLint("RestrictedApi")
 +internal fun styleLiquidPreferences(list: RecyclerView) {
 +    val ctx = list.context
-+    val inset = maxOf(ctx.resources.getDimensionPixelSize(R.dimen.obs_gutter),
-+        (ctx.resources.displayMetrics.widthPixels - ctx.px(800)) / 2)
-+    list.clipToPadding = false
++    val gutter = ctx.resources.getDimensionPixelSize(R.dimen.obs_gutter)
++    list.clipToPadding = true
++    list.addOnLayoutChangeListener { v, left, _, right, _, _, _, _, _ ->
++        val inset = maxOf(gutter, (right - left - ctx.px(800)) / 2)
++        if (v.paddingLeft != inset) v.setPadding(inset, v.paddingTop, inset, v.paddingBottom)
++    }
 +    list.setBackgroundColor(ContextCompat.getColor(ctx, R.color.liquid_top))
-+    list.setPadding(inset, ctx.px(4), inset, list.paddingBottom + ctx.px(24))
++    list.setPadding(gutter, ctx.px(4), gutter, list.paddingBottom + ctx.px(8))
 +    list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
 +        override fun onChildViewDetachedFromWindow(view: View) = Unit
 +        override fun onChildViewAttachedToWindow(view: View) {
@@ -529,7 +536,7 @@ index 6e3a39e..7f9f3ac 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..a3630b4 100644
+index 5a2a20d..554a331 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -9,16 +9,16 @@ import android.text.format.Formatter
@@ -573,7 +580,7 @@ index 5a2a20d..a3630b4 100644
  private fun View.action(block:()->Unit) {
      isFocusable=true
      setOnClickListener {
-@@ -45,57 +60,87 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
+@@ -45,57 +60,90 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
      addView(v,LinearLayout.LayoutParams(width,height,weight).apply { topMargin=context.dp(gap) })
  }
  
@@ -641,6 +648,7 @@ index 5a2a20d..a3630b4 100644
 -        ViewCompat.setOnApplyWindowInsetsListener(binding.liquidShell) { shell,insets ->
 -            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
 -            shell.setPadding(bars.left,0,bars.right,bars.bottom)
+-            insets
 +    for ((page, title) in tabs) {
 +        val tab = LinearLayout(this).apply {
 +            tag = page
@@ -664,7 +672,10 @@ index 5a2a20d..a3630b4 100644
 +            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
 +            shell.setPadding(bars.left, 0, bars.right, bars.bottom)
 +            if (rail) dock.setPadding(0, bars.top, 0, 0)
-             insets
++            // Child lists live above the dock. Apply navigation insets only once.
++            WindowInsetsCompat.Builder(insets)
++                .setInsets(WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.NONE)
++                .build()
          }
      }
  }
@@ -700,7 +711,7 @@ index 5a2a20d..a3630b4 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +157,10 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -112,7 +160,10 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
@@ -712,7 +723,7 @@ index 5a2a20d..a3630b4 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,9 +168,13 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +171,190 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -726,7 +737,10 @@ index 5a2a20d..a3630b4 100644
      private var load:Job?=null
      private var test:Job?=null
      private var loading=true
-@@ -131,75 +183,170 @@ class LiquidHome : ToolbarFragment() {
+     private var switching=false
++    private val compactHeight: Boolean
++        get() = resources.configuration.screenHeightDp < 760 && resources.configuration.fontScale < 1.35f
+     private fun manage(){host.displayFragmentWithId(R.id.nav_configuration)}
  
      override fun onCreateView(inflater:LayoutInflater, container:ViewGroup?, savedInstanceState:Bundle?):View {
          val ctx=requireContext()
@@ -783,7 +797,9 @@ index 5a2a20d..a3630b4 100644
 -            orientation=LinearLayout.VERTICAL
 -            gravity=Gravity.CENTER_HORIZONTAL
 -            setPadding(ctx.dp(18),ctx.dp(6),ctx.dp(18),ctx.dp(18))
-+        val wide = resources.configuration.screenWidthDp >= 840
++        val width = resources.configuration.screenWidthDp
++        val wide = width >= 840 || (width >= 760 && resources.configuration.screenHeightDp < 520)
++        val narrowColumn = wide && width < 960
 +        val enlarged = resources.configuration.fontScale >= 1.35f
 +        val body = LinearLayout(ctx).apply {
 +            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -800,11 +816,12 @@ index 5a2a20d..a3630b4 100644
 +            body.cell(directory, 0, -2, 1f)
 +        } else {
 +            body.cell(overview)
-+            body.cell(directory, gap = 16)
++            body.cell(directory, gap = if (compactHeight) 8 else 16)
 +        }
 +        summary = LinearLayout(ctx).apply {
 +            orientation = LinearLayout.VERTICAL
-+            setPadding(ctx.dp(20), ctx.dp(20), ctx.dp(20), ctx.dp(20))
++            val pad = ctx.dp(if (compactHeight) 16 else 20)
++            setPadding(pad, pad, pad, pad)
          }
 -        scroll.addView(body,FrameLayout.LayoutParams(ctx.dp((resources.configuration.screenWidthDp-4).coerceIn(220,590)),-2,Gravity.CENTER_HORIZONTAL))
 -        orb=TideButton(ctx).apply {action {
@@ -823,7 +840,7 @@ index 5a2a20d..a3630b4 100644
 -            setPadding(0,ctx.dp(14),0,ctx.dp(14))
 +        val line = LinearLayout(ctx).apply { gravity = Gravity.CENTER_VERTICAL }
 +        val lead = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-+        status = ctx.label("", 26, bold = true).apply {
++        status = ctx.label("", if (narrowColumn) 22 else 26, bold = true).apply {
 +            maxLines = 3
 +            gravity = Gravity.START
 +            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -844,11 +861,11 @@ index 5a2a20d..a3630b4 100644
 +        lead.cell(profile)
 +        line.cell(lead, 0, -2, 1f)
 +        if (!enlarged && resources.configuration.screenWidthDp >= 360) {
-+            val edge = ctx.dp(if (resources.configuration.screenWidthDp >= 400) 108 else 84)
++            val edge = ctx.dp(if (width >= 400 && !narrowColumn) 108 else 84)
 +            line.cell(ImageView(ctx).apply {
 +                setImageResource(R.drawable.nova_orbit)
 +                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-+            }, edge, ctx.dp(92))
++            }, edge, ctx.dp(if (compactHeight) 80 else 92))
 +        }
 +        summary.cell(line)
 +        power = ctx.label("", 16, bold = true).apply {
@@ -864,7 +881,7 @@ index 5a2a20d..a3630b4 100644
 +            }
 +            asButton()
 +        }
-+        summary.cell(power, gap = 16)
++        summary.cell(power, gap = if (compactHeight) 8 else 16)
 +        overview.cell(summary)
 +        panel = LinearLayout(ctx).apply {
 +            orientation = LinearLayout.VERTICAL
@@ -948,7 +965,7 @@ index 5a2a20d..a3630b4 100644
          return root
      }
  
-@@ -210,7 +357,7 @@ class LiquidHome : ToolbarFragment() {
+@@ -210,7 +365,7 @@ class LiquidHome : ToolbarFragment() {
          renderState(DataStore.serviceState)
      }
      override fun onResume(){ super.onResume(); refresh() }
@@ -957,7 +974,7 @@ index 5a2a20d..a3630b4 100644
      fun refresh(){
          if(view==null)return
          load?.cancel()
-@@ -221,10 +368,11 @@ class LiquidHome : ToolbarFragment() {
+@@ -221,10 +376,11 @@ class LiquidHome : ToolbarFragment() {
                  active to dao.getByGroup(DataStore.selectedGroup)
              }
              loading=false
@@ -971,7 +988,7 @@ index 5a2a20d..a3630b4 100644
              ping.text=latency(selected)
              drawNodes()
          }
-@@ -232,33 +380,82 @@ class LiquidHome : ToolbarFragment() {
+@@ -232,33 +388,83 @@ class LiquidHome : ToolbarFragment() {
      private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
      private fun drawNodes(){
          val ctx=requireContext()
@@ -992,7 +1009,8 @@ index 5a2a20d..a3630b4 100644
 +                val tile = LinearLayout(ctx).apply {
 +                    orientation = if (cols == 1) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
 +                    gravity = Gravity.CENTER_VERTICAL
-+                    setPadding(ctx.dp(16), ctx.dp(16), ctx.dp(16), ctx.dp(16))
++                    val inset = ctx.dp(if (compactHeight) 12 else 16)
++                    setPadding(inset, inset, inset, inset)
 +                    setBackgroundResource(R.drawable.nova_card)
 +                    action(open)
 +                    asButton()
@@ -1009,7 +1027,7 @@ index 5a2a20d..a3630b4 100644
 +                        if (cols == 1) setPaddingRelative(ctx.dp(12), 0, 0, 0)
 +                        setCompoundDrawablesRelative(null, null, ctx.outline(R.drawable.obs_ic_chevron, R.color.liquid_muted, 16), null)
 +                    }
-+                    cell(title, gap = if (cols == 1) 0 else 16)
++                    cell(title, gap = if (cols == 1) 0 else if (compactHeight) 8 else 16)
 +                }
 +                strip.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
 +                    if (strip.childCount > 0) marginStart = ctx.dp(12)
@@ -1066,7 +1084,7 @@ index 5a2a20d..a3630b4 100644
          }
      }
      private fun choose(n:ProxyEntity){
-@@ -293,8 +490,22 @@ class LiquidHome : ToolbarFragment() {
+@@ -293,8 +499,22 @@ class LiquidHome : ToolbarFragment() {
      }
      fun renderState(s:BaseService.State){
          if(view==null)return
@@ -1091,7 +1109,7 @@ index 5a2a20d..a3630b4 100644
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,6 +517,7 @@ class LiquidHome : ToolbarFragment() {
+@@ -306,6 +526,7 @@ class LiquidHome : ToolbarFragment() {
      fun rates(tx:Long,rx:Long){
          if(view==null || !DataStore.serviceState.connected)return
          val ctx=requireContext()
@@ -1450,6 +1468,28 @@ index f21c999..072b94a 100644
      <item android:color="@android:color/transparent" android:state_checked="false" />
 -</selector>
 \ No newline at end of file
++</selector>
+diff --git a/app/src/main/res/color/nova_thumb.xml b/app/src/main/res/color/nova_thumb.xml
+new file mode 100644
+index 0000000..d2c5675
+--- /dev/null
++++ b/app/src/main/res/color/nova_thumb.xml
+@@ -0,0 +1,5 @@
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_enabled="false" android:color="@color/liquid_line" />
++    <item android:state_checked="true" android:color="@color/liquid_solid" />
++    <item android:color="@color/liquid_solid" />
++</selector>
+diff --git a/app/src/main/res/color/nova_track.xml b/app/src/main/res/color/nova_track.xml
+new file mode 100644
+index 0000000..2edc70e
+--- /dev/null
++++ b/app/src/main/res/color/nova_track.xml
+@@ -0,0 +1,5 @@
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_enabled="false" android:color="@color/liquid_line" />
++    <item android:state_checked="true" android:color="@color/liquid_accent" />
++    <item android:color="@color/nova_outline" />
 +</selector>
 diff --git a/app/src/main/res/color/obs_command_ink.xml b/app/src/main/res/color/obs_command_ink.xml
 new file mode 100644
@@ -2123,11 +2163,11 @@ index 0000000..65d6eee
 +</selector>
 diff --git a/app/src/main/res/drawable/obs_power.xml b/app/src/main/res/drawable/obs_power.xml
 new file mode 100644
-index 0000000..afea3d1
+index 0000000..6f511b1
 --- /dev/null
 +++ b/app/src/main/res/drawable/obs_power.xml
 @@ -0,0 +1,8 @@
-+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#36FFFFFF">
++<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/nova_on_primary_pressed">
 +    <item>
 +        <selector>
 +            <item android:state_focused="true" android:drawable="@drawable/nova_primary_focus" />
@@ -2151,11 +2191,11 @@ index 0000000..8032770
 +</ripple>
 diff --git a/app/src/main/res/drawable/obs_stop.xml b/app/src/main/res/drawable/obs_stop.xml
 new file mode 100644
-index 0000000..b2a14a5
+index 0000000..63097e0
 --- /dev/null
 +++ b/app/src/main/res/drawable/obs_stop.xml
 @@ -0,0 +1,8 @@
-+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#36FFFFFF">
++<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/nova_on_primary_pressed">
 +    <item>
 +        <selector>
 +            <item android:state_focused="true" android:drawable="@drawable/nova_primary_focus" />
@@ -2164,10 +2204,10 @@ index 0000000..b2a14a5
 +    </item>
 +</ripple>
 diff --git a/app/src/main/res/layout/item_keyboard_key.xml b/app/src/main/res/layout/item_keyboard_key.xml
-index e88ac72..49cfd8c 100644
+index e88ac72..30aa830 100644
 --- a/app/src/main/res/layout/item_keyboard_key.xml
 +++ b/app/src/main/res/layout/item_keyboard_key.xml
-@@ -1,20 +1,6 @@
+@@ -1,27 +1,16 @@
 -<?xml version="1.0" encoding="utf-8"?><!--
 -  ~ Copyright 2021 Squircle IDE contributors.
 -  ~
@@ -2190,13 +2230,17 @@ index e88ac72..49cfd8c 100644
 +    xmlns:android="http://schemas.android.com/apk/res/android"
      xmlns:tools="http://schemas.android.com/tools"
      android:id="@+id/item_title"
-     android:layout_width="36dp"
-@@ -22,6 +8,8 @@
-     android:background="?selectableItemBackground"
+-    android:layout_width="36dp"
+-    android:layout_height="36dp"
+-    android:background="?selectableItemBackground"
++    android:layout_width="@dimen/obs_target"
++    android:layout_height="@dimen/obs_target"
++    android:background="@drawable/nova_tonal"
      android:gravity="center"
-     android:paddingBottom="2dp"
--    android:textSize="16sp"
-+    android:textSize="14sp"
+-    android:paddingBottom="2dp"
++    android:layout_marginEnd="8dp"
++    android:focusable="true"
+     android:textSize="16sp"
      android:typeface="monospace"
 -    tools:text="{" />
 \ No newline at end of file
@@ -2325,29 +2369,31 @@ index 7a1a908..cdda7e6 100644
                  <TextView
                      android:id="@+id/license"
 diff --git a/app/src/main/res/layout/layout_add_entity.xml b/app/src/main/res/layout/layout_add_entity.xml
-index 5735bcc..1824ce5 100644
+index 5735bcc..b8c2876 100644
 --- a/app/src/main/res/layout/layout_add_entity.xml
 +++ b/app/src/main/res/layout/layout_add_entity.xml
-@@ -5,26 +5,25 @@
+@@ -5,26 +5,27 @@
      xmlns:tools="http://schemas.android.com/tools"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
 -    android:layout_margin="7dp"
-+    android:layout_margin="0dp"
++    android:layout_marginStart="@dimen/obs_gutter"
++    android:layout_marginEnd="@dimen/obs_gutter"
++    android:layout_marginTop="8dp"
      app:cardElevation="0dp"
 -    app:cardCornerRadius="22dp"
 -    app:cardBackgroundColor="@color/liquid_glass"
--    app:strokeWidth="1dp"
-+    app:cardCornerRadius="0dp"
++    app:cardCornerRadius="@dimen/obs_radius"
 +    app:cardBackgroundColor="@color/liquid_solid"
-+    app:strokeWidth="0dp"
+     app:strokeWidth="1dp"
      app:strokeColor="@color/liquid_line">
      <LinearLayout
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
          android:orientation="horizontal"
 -        android:gravity="center_vertical"
--        android:padding="16dp"
++        android:gravity="center"
+         android:padding="16dp"
 -        android:background="@drawable/liquid_panel">
 -        <TextView
 -            android:layout_width="wrap_content"
@@ -2356,9 +2402,7 @@ index 5735bcc..1824ce5 100644
 -            android:textSize="25sp"
 -            android:textColor="@color/liquid_accent"
 -            android:paddingEnd="16dp"></TextView>
-+        android:gravity="center"
-+        android:padding="@dimen/obs_gutter"
-+        android:background="@drawable/obs_row">
++        android:background="?attr/selectableItemBackground">
 +        <ImageView
 +            android:layout_width="@dimen/obs_icon"
 +            android:layout_height="@dimen/obs_icon"
@@ -2368,7 +2412,7 @@ index 5735bcc..1824ce5 100644
          <LinearLayout
              android:layout_width="0dp"
              android:layout_height="wrap_content"
-@@ -34,10 +33,10 @@
+@@ -34,10 +35,10 @@
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
                  android:textAppearance="?android:attr/textAppearanceSmall"
@@ -2383,20 +2427,22 @@ index 5735bcc..1824ce5 100644
                  android:ellipsize="end" />
          </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_app_list.xml b/app/src/main/res/layout/layout_app_list.xml
-index f2b2f1f..18ecbea 100644
+index f2b2f1f..327034c 100644
 --- a/app/src/main/res/layout/layout_app_list.xml
 +++ b/app/src/main/res/layout/layout_app_list.xml
-@@ -11,7 +11,7 @@
+@@ -11,24 +11,53 @@
          android:id="@+id/appbar"
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
 -        android:background="@drawable/liquid_sky"
-+        android:background="@color/liquid_solid"
++        android:background="@color/liquid_top"
          app:elevation="0dp">
          <com.google.android.material.appbar.MaterialToolbar
              android:id="@+id/toolbar"
-@@ -19,16 +19,44 @@
-             android:layout_height="56dp"
+             android:layout_width="match_parent"
+-            android:layout_height="56dp"
++            android:layout_height="@dimen/obs_header"
++            app:titleTextAppearance="@style/LiquidTitle"
              android:background="@drawable/flow_header"
              android:elevation="0dp"
 -            android:theme="?actionBarTheme"
@@ -2413,19 +2459,19 @@ index f2b2f1f..18ecbea 100644
 +            android:layout_width="match_parent"
 +            android:layout_height="wrap_content"
 +            android:orientation="vertical"
-+            android:paddingStart="14dp"
-+            android:paddingEnd="14dp"
-+            android:paddingBottom="5dp">
++            android:paddingStart="@dimen/obs_gutter"
++            android:paddingEnd="@dimen/obs_gutter"
++            android:paddingBottom="8dp">
 +            <com.google.android.material.textfield.TextInputLayout
 +                android:layout_width="match_parent"
 +                android:layout_height="wrap_content"
 +                android:hint="@string/search_apps"
 +                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
 +                app:endIconMode="clear_text"
-+                app:boxCornerRadiusTopStart="9dp"
-+                app:boxCornerRadiusTopEnd="9dp"
-+                app:boxCornerRadiusBottomStart="9dp"
-+                app:boxCornerRadiusBottomEnd="9dp">
++                app:boxCornerRadiusTopStart="16dp"
++                app:boxCornerRadiusTopEnd="16dp"
++                app:boxCornerRadiusBottomStart="16dp"
++                app:boxCornerRadiusBottomEnd="16dp">
 +                <com.google.android.material.textfield.TextInputEditText
 +                    android:id="@+id/search"
 +                    android:layout_width="match_parent"
@@ -2433,7 +2479,7 @@ index f2b2f1f..18ecbea 100644
 +                    android:singleLine="true"
 +                    android:inputType="text"
 +                    android:textColor="@color/liquid_ink"
-+                    android:minHeight="50dp" />
++                    android:minHeight="56dp" />
 +            </com.google.android.material.textfield.TextInputLayout>
 +        </LinearLayout>
          <LinearLayout
@@ -2444,15 +2490,15 @@ index f2b2f1f..18ecbea 100644
              android:paddingTop="3dp"
              android:id="@+id/search_layout">
              <HorizontalScrollView
-@@ -50,37 +78,13 @@
+@@ -50,37 +79,13 @@
                          android:layout_width="wrap_content"
                          android:layout_height="wrap_content"
                          android:layout_marginBottom="4dp"
 -                        android:text="@string/show_system_apps" />
 +                        android:text="@string/show_system_apps"
 +                        app:chipCornerRadius="7dp"
-+                        app:chipMinHeight="36dp"
-+                        android:textSize="13sp" />
++                        app:chipMinHeight="48dp"
++                        android:textSize="14sp" />
                  </LinearLayout>
              </HorizontalScrollView>
          </LinearLayout>
@@ -2537,20 +2583,22 @@ index 2384931..f61df12 100644
 +        app:navigationIconTint="@color/liquid_ink" />
  </com.google.android.material.appbar.AppBarLayout>
 diff --git a/app/src/main/res/layout/layout_apps.xml b/app/src/main/res/layout/layout_apps.xml
-index 9de56a7..4cc6812 100644
+index 9de56a7..b03bdb9 100644
 --- a/app/src/main/res/layout/layout_apps.xml
 +++ b/app/src/main/res/layout/layout_apps.xml
-@@ -11,7 +11,7 @@
+@@ -11,24 +11,53 @@
          android:id="@+id/appbar"
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
 -        android:background="@drawable/liquid_sky"
-+        android:background="@color/liquid_solid"
++        android:background="@color/liquid_top"
          app:elevation="0dp">
          <com.google.android.material.appbar.MaterialToolbar
              android:id="@+id/toolbar"
-@@ -19,16 +19,44 @@
-             android:layout_height="56dp"
+             android:layout_width="match_parent"
+-            android:layout_height="56dp"
++            android:layout_height="@dimen/obs_header"
++            app:titleTextAppearance="@style/LiquidTitle"
              android:background="@drawable/flow_header"
              android:elevation="0dp"
 -            android:theme="?actionBarTheme"
@@ -2567,19 +2615,19 @@ index 9de56a7..4cc6812 100644
 +            android:layout_width="match_parent"
 +            android:layout_height="wrap_content"
 +            android:orientation="vertical"
-+            android:paddingStart="14dp"
-+            android:paddingEnd="14dp"
-+            android:paddingBottom="5dp">
++            android:paddingStart="@dimen/obs_gutter"
++            android:paddingEnd="@dimen/obs_gutter"
++            android:paddingBottom="8dp">
 +            <com.google.android.material.textfield.TextInputLayout
 +                android:layout_width="match_parent"
 +                android:layout_height="wrap_content"
 +                android:hint="@string/search_apps"
 +                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
 +                app:endIconMode="clear_text"
-+                app:boxCornerRadiusTopStart="9dp"
-+                app:boxCornerRadiusTopEnd="9dp"
-+                app:boxCornerRadiusBottomStart="9dp"
-+                app:boxCornerRadiusBottomEnd="9dp">
++                app:boxCornerRadiusTopStart="16dp"
++                app:boxCornerRadiusTopEnd="16dp"
++                app:boxCornerRadiusBottomStart="16dp"
++                app:boxCornerRadiusBottomEnd="16dp">
 +                <com.google.android.material.textfield.TextInputEditText
 +                    android:id="@+id/search"
 +                    android:layout_width="match_parent"
@@ -2587,7 +2635,7 @@ index 9de56a7..4cc6812 100644
 +                    android:singleLine="true"
 +                    android:inputType="text"
 +                    android:textColor="@color/liquid_ink"
-+                    android:minHeight="50dp" />
++                    android:minHeight="56dp" />
 +            </com.google.android.material.textfield.TextInputLayout>
 +        </LinearLayout>
          <LinearLayout
@@ -2598,15 +2646,15 @@ index 9de56a7..4cc6812 100644
              android:paddingTop="3dp">
              <HorizontalScrollView
                  android:layout_width="match_parent"
-@@ -55,18 +83,27 @@
+@@ -55,18 +84,27 @@
                              android:id="@+id/appProxyModeDisable"
                              android:layout_width="wrap_content"
                              android:layout_height="wrap_content"
 -                            android:text="@string/off" />
 +                            android:text="@string/off"
 +                            app:chipCornerRadius="7dp"
-+                            app:chipMinHeight="36dp"
-+                            android:textSize="13sp" />
++                            app:chipMinHeight="48dp"
++                            android:textSize="14sp" />
                          <com.google.android.material.chip.Chip
                              android:id="@+id/appProxyModeOn"
                              android:layout_width="wrap_content"
@@ -2614,8 +2662,8 @@ index 9de56a7..4cc6812 100644
 -                            android:text="@string/route_proxy" />
 +                            android:text="@string/route_proxy"
 +                            app:chipCornerRadius="7dp"
-+                            app:chipMinHeight="36dp"
-+                            android:textSize="13sp" />
++                            app:chipMinHeight="48dp"
++                            android:textSize="14sp" />
                          <com.google.android.material.chip.Chip
                              android:id="@+id/appProxyModeBypass"
                              android:layout_width="wrap_content"
@@ -2624,20 +2672,20 @@ index 9de56a7..4cc6812 100644
 -                            android:text="@string/bypass_apps" />
 +                            android:text="@string/bypass_apps"
 +                            app:chipCornerRadius="7dp"
-+                            app:chipMinHeight="36dp"
-+                            android:textSize="13sp" />
++                            app:chipMinHeight="48dp"
++                            android:textSize="14sp" />
                      </com.google.android.material.chip.ChipGroup>
                  </LinearLayout>
              </HorizontalScrollView>
-@@ -90,43 +127,22 @@
+@@ -90,43 +128,22 @@
                          android:layout_height="wrap_content"
                          android:layout_marginEnd="8dp"
                          android:layout_marginBottom="4dp"
 -                        android:text="@string/show_system_apps" />
 +                        android:text="@string/show_system_apps"
 +                        app:chipCornerRadius="7dp"
-+                        app:chipMinHeight="36dp"
-+                        android:textSize="13sp" />
++                        app:chipMinHeight="48dp"
++                        android:textSize="14sp" />
                      <com.google.android.material.chip.Chip
                          android:id="@+id/autoSelectProxyApps"
                          android:layout_width="wrap_content"
@@ -2646,8 +2694,8 @@ index 9de56a7..4cc6812 100644
 -                        android:text="@string/auto_select_proxy_apps" />
 +                        android:text="@string/auto_select_proxy_apps"
 +                        app:chipCornerRadius="7dp"
-+                        app:chipMinHeight="36dp"
-+                        android:textSize="13sp" />
++                        app:chipMinHeight="48dp"
++                        android:textSize="14sp" />
                  </LinearLayout>
              </HorizontalScrollView>
          </LinearLayout>
@@ -2682,54 +2730,48 @@ index 9de56a7..4cc6812 100644
      <LinearLayout
          android:id="@+id/loading"
 diff --git a/app/src/main/res/layout/layout_apps_item.xml b/app/src/main/res/layout/layout_apps_item.xml
-index 53ffa92..af55358 100644
+index 53ffa92..5c29214 100644
 --- a/app/src/main/res/layout/layout_apps_item.xml
 +++ b/app/src/main/res/layout/layout_apps_item.xml
-@@ -6,13 +6,17 @@
+@@ -6,11 +6,13 @@
      android:id="@+id/content"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
 -    android:layout_margin="7dp"
-+    android:layout_margin="0dp"
++    android:layout_marginStart="@dimen/obs_gutter"
++    android:layout_marginEnd="@dimen/obs_gutter"
++    android:layout_marginTop="8dp"
      app:cardElevation="0dp"
      tools:ignore="SelectableText"
 -    app:cardCornerRadius="22dp"
 -    app:cardBackgroundColor="@color/liquid_glass"
--    app:strokeWidth="1dp"
--    app:strokeColor="@color/liquid_line">
-+    app:cardCornerRadius="0dp"
++    app:cardCornerRadius="@dimen/obs_radius"
 +    app:cardBackgroundColor="@color/liquid_solid"
-+    app:strokeWidth="0dp"
-+    app:strokeColor="@color/liquid_line"
-+    android:layout_marginTop="0dp"
-+    android:layout_marginBottom="0dp"
-+    android:layout_marginStart="0dp"
-+    android:layout_marginEnd="0dp">
+     app:strokeWidth="1dp"
+     app:strokeColor="@color/liquid_line">
      <LinearLayout
-         android:layout_width="match_parent"
-         android:layout_height="wrap_content"
-@@ -20,28 +24,31 @@
+@@ -19,13 +21,15 @@
+         android:orientation="horizontal"
          android:gravity="center_vertical"
          android:paddingStart="16dp"
-         android:paddingEnd="10dp"
+-        android:paddingEnd="10dp"
 -        android:paddingTop="10dp"
 -        android:paddingBottom="14dp">
++        android:paddingEnd="12dp"
 +        android:paddingTop="6dp"
 +        android:paddingBottom="6dp"
-+        android:background="@drawable/obs_row"
++        android:background="?attr/selectableItemBackground"
 +        android:minHeight="64dp">
          <ImageView
              android:id="@+id/itemicon"
 -            android:layout_width="44dp"
 -            android:layout_height="44dp"
-+            android:layout_width="34dp"
-+            android:layout_height="34dp"
++            android:layout_width="40dp"
++            android:layout_height="40dp"
              android:importantForAccessibility="no"
              android:scaleType="fitCenter"
              tools:src="@android:drawable/sym_def_app_icon"
--            android:layout_marginEnd="12dp" />
-+            android:layout_marginEnd="10dp" />
-         <LinearLayout
+@@ -34,14 +38,15 @@
              android:layout_width="0dp"
              android:layout_height="wrap_content"
              android:orientation="vertical"
@@ -2747,47 +2789,64 @@ index 53ffa92..af55358 100644
                  tools:text="Package label"
                  android:fontFamily="sans-serif-medium"
                  android:maxLines="3" />
+@@ -52,13 +57,15 @@
+                 android:breakStrategy="high_quality"
+                 android:ellipsize="end"
+                 android:textColor="@color/liquid_muted"
+-                android:textSize="12sp"
++                android:textSize="14sp"
+                 tools:text="com.package.name (10000)"
+                 android:paddingTop="4dp"
+                 android:fontFamily="sans-serif"
+                 android:maxLines="3" />
+         </LinearLayout>
+         <androidx.appcompat.widget.SwitchCompat
++                app:trackTint="@color/nova_track"
++                app:thumbTint="@color/nova_thumb"
+             android:id="@+id/itemcheck"
+             android:layout_width="wrap_content"
+             android:layout_height="wrap_content"
 diff --git a/app/src/main/res/layout/layout_asset_item.xml b/app/src/main/res/layout/layout_asset_item.xml
-index 0ed4b10..8e41462 100644
+index 0ed4b10..68ebc5b 100644
 --- a/app/src/main/res/layout/layout_asset_item.xml
 +++ b/app/src/main/res/layout/layout_asset_item.xml
-@@ -7,16 +7,19 @@
+@@ -6,25 +6,26 @@
+     android:id="@+id/content"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
-     android:layout_marginLeft="8dp"
+-    android:layout_marginLeft="8dp"
 -    android:layout_marginTop="8dp"
-+    android:layout_marginTop="0dp"
-     android:layout_marginRight="8dp"
+-    android:layout_marginRight="8dp"
      android:clickable="true"
      android:focusable="true"
      app:cardElevation="0dp"
 -    app:cardCornerRadius="22dp"
 -    app:cardBackgroundColor="@color/liquid_glass"
--    app:strokeWidth="1dp"
-+    app:cardCornerRadius="0dp"
++    app:cardCornerRadius="@dimen/obs_radius"
 +    app:cardBackgroundColor="@color/liquid_solid"
-+    app:strokeWidth="0dp"
+     app:strokeWidth="1dp"
      app:strokeColor="@color/liquid_line"
 -    android:layout_margin="7dp">
-+    android:layout_margin="0dp"
-+    android:layout_marginBottom="0dp"
-+    android:layout_marginStart="0dp"
-+    android:layout_marginEnd="0dp">
++    android:layout_marginStart="@dimen/obs_gutter"
++    android:layout_marginEnd="@dimen/obs_gutter"
++    android:layout_marginTop="8dp">
      <LinearLayout
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
-@@ -24,7 +27,9 @@
+         android:orientation="vertical"
          android:paddingStart="16dp"
-         android:paddingEnd="10dp"
-         android:paddingTop="10dp"
+-        android:paddingEnd="10dp"
+-        android:paddingTop="10dp"
 -        android:paddingBottom="14dp">
-+        android:paddingBottom="14dp"
-+        android:background="@drawable/obs_row"
-+        android:padding="10dp">
++        android:paddingEnd="12dp"
++        android:paddingTop="12dp"
++        android:paddingBottom="12dp"
++        android:background="?attr/selectableItemBackground"
++        android:padding="12dp">
          <LinearLayout
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
-@@ -42,7 +47,7 @@
+@@ -42,7 +43,7 @@
                      android:textAppearance="?android:attr/textAppearanceMedium"
                      android:textColor="@color/liquid_ink"
                      android:textStyle="bold"
@@ -2796,32 +2855,33 @@ index 0ed4b10..8e41462 100644
                      android:fontFamily="sans-serif-medium"
                      android:ellipsize="end"
                      android:maxLines="3" />
-@@ -53,21 +58,24 @@
+@@ -53,21 +54,25 @@
                      android:textAppearance="?android:attr/textAppearanceSmall"
                      android:textColor="@color/liquid_muted"
                      android:paddingTop="6dp"
 -                    android:textSize="13sp"
-+                    android:textSize="12sp"
++                    android:textSize="14sp"
                      android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3" />
              </LinearLayout>
              <com.google.android.material.button.MaterialButton
--                android:id="@+id/rules_update"
 +                android:letterSpacing="0"
 +                android:stateListAnimator="@null"
 +                android:elevation="0dp"
-+                                android:id="@+id/rules_update"
+                 android:id="@+id/rules_update"
                  style="?attr/borderlessButtonStyle"
                  android:layout_width="wrap_content"
                  android:layout_height="wrap_content"
                  android:text="@string/group_update"
-                 android:textColor="@color/liquid_accent"
+-                android:textColor="@color/liquid_accent"
++                android:textColor="@color/liquid_deep"
                  android:textAllCaps="false"
 -                app:backgroundTint="@color/liquid_selected"
 -                app:cornerRadius="18dp" />
-+                app:backgroundTint="@color/liquid_top"
-+                app:cornerRadius="9dp" />
++                app:backgroundTint="@color/nova_tone"
++                android:minHeight="48dp"
++                app:cornerRadius="24dp" />
          </LinearLayout>
          <com.google.android.material.progressindicator.LinearProgressIndicator
              android:id="@+id/subscription_update_progress"
@@ -3158,7 +3218,7 @@ index b129db1..c0db941 100644
 +        android:textColor="@color/liquid_ink" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_edit_config.xml b/app/src/main/res/layout/layout_edit_config.xml
-index be8cb2e..b649a15 100644
+index be8cb2e..61555d2 100644
 --- a/app/src/main/res/layout/layout_edit_config.xml
 +++ b/app/src/main/res/layout/layout_edit_config.xml
 @@ -10,76 +10,98 @@
@@ -3172,7 +3232,7 @@ index be8cb2e..b649a15 100644
 +        android:background="@color/liquid_solid"
 +        android:layout_marginStart="10dp"
 +        android:layout_marginEnd="10dp"
-+        android:padding="6dp">
++        android:padding="4dp">
 +        <com.blacksquircle.ui.editorkit.widget.TextProcessor
 +            android:id="@+id/editor"
 +            android:layout_width="match_parent"
@@ -3183,7 +3243,7 @@ index be8cb2e..b649a15 100644
 +            android:scrollbars="none" />
 +        <com.blacksquircle.ui.editorkit.widget.TextScroller
 +            android:id="@+id/scroller"
-+            android:layout_width="30dp"
++            android:layout_width="@dimen/obs_target"
 +            android:layout_height="match_parent"
 +            android:layout_gravity="end"
 +            app:thumbTint="?colorPrimary" />
@@ -3194,8 +3254,8 @@ index be8cb2e..b649a15 100644
          android:orientation="horizontal"
          android:gravity="center_vertical"
 -        android:layout_margin="10dp">
-+        android:layout_margin="10dp"
-+        android:background="@drawable/obs_row"
++        android:layout_margin="8dp"
++        android:background="@drawable/liquid_panel"
 +        android:padding="6dp">
          <ImageView
              android:id="@+id/action_tab"
@@ -3203,7 +3263,8 @@ index be8cb2e..b649a15 100644
 -            android:layout_height="46dp"
 +            android:layout_height="@dimen/obs_target"
              android:background="@drawable/flow_touch"
-             android:padding="11dp"
+-            android:padding="11dp"
++            android:padding="12dp"
              android:src="@drawable/baseline_keyboard_tab_24"
 -            app:tint="@color/liquid_accent"
 +            app:tint="@color/liquid_muted"
@@ -3212,7 +3273,7 @@ index be8cb2e..b649a15 100644
 +            android:contentDescription="Tab"
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
-+            android:layout_marginEnd="6dp"
++            android:layout_marginEnd="8dp"
 +            android:textSize="13sp"
 +            android:minHeight="@dimen/obs_target" />
          <ImageView
@@ -3221,7 +3282,8 @@ index be8cb2e..b649a15 100644
 -            android:layout_height="46dp"
 +            android:layout_height="@dimen/obs_target"
              android:background="@drawable/flow_touch"
-             android:padding="11dp"
+-            android:padding="11dp"
++            android:padding="12dp"
              android:src="@drawable/baseline_undo_24"
 -            app:tint="@color/liquid_accent"
 +            app:tint="@color/liquid_muted"
@@ -3230,7 +3292,7 @@ index be8cb2e..b649a15 100644
 +            android:contentDescription="@string/flow_undo"
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
-+            android:layout_marginEnd="6dp"
++            android:layout_marginEnd="8dp"
 +            android:textSize="13sp"
 +            android:minHeight="@dimen/obs_target" />
          <ImageView
@@ -3239,7 +3301,8 @@ index be8cb2e..b649a15 100644
 -            android:layout_height="46dp"
 +            android:layout_height="@dimen/obs_target"
              android:background="@drawable/flow_touch"
-             android:padding="11dp"
+-            android:padding="11dp"
++            android:padding="12dp"
              android:src="@drawable/baseline_redo_24"
 -            app:tint="@color/liquid_accent"
 +            app:tint="@color/liquid_muted"
@@ -3248,7 +3311,7 @@ index be8cb2e..b649a15 100644
 +            android:contentDescription="@string/flow_redo"
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
-+            android:layout_marginEnd="6dp"
++            android:layout_marginEnd="8dp"
 +            android:textSize="13sp"
 +            android:minHeight="@dimen/obs_target" />
          <ImageView
@@ -3257,7 +3320,8 @@ index be8cb2e..b649a15 100644
 -            android:layout_height="46dp"
 +            android:layout_height="@dimen/obs_target"
              android:background="@drawable/flow_touch"
-             android:padding="11dp"
+-            android:padding="11dp"
++            android:padding="12dp"
              android:src="@drawable/ic_baseline_format_align_left_24"
 -            app:tint="@color/liquid_accent"
 +            app:tint="@color/liquid_muted"
@@ -3266,7 +3330,7 @@ index be8cb2e..b649a15 100644
 +            android:contentDescription="@string/flow_format"
 +            android:paddingStart="12dp"
 +            android:paddingEnd="12dp"
-+            android:layout_marginEnd="6dp"
++            android:layout_marginEnd="8dp"
 +            android:textSize="13sp"
 +            android:minHeight="@dimen/obs_target" />
      </LinearLayout>
@@ -3296,8 +3360,17 @@ index be8cb2e..b649a15 100644
      <LinearLayout
          android:id="@+id/keyboard_container"
          android:layout_width="match_parent"
+@@ -87,7 +109,7 @@
+         android:elevation="2dp"
+         android:orientation="horizontal"
+         android:background="@drawable/liquid_dock"
+-        android:padding="5dp">
++        android:padding="8dp">
+         <moe.matsuri.nb4a.ui.ExtendedKeyboard
+             android:id="@+id/extended_keyboard"
+             android:layout_width="match_parent"
 diff --git a/app/src/main/res/layout/layout_edit_group.xml b/app/src/main/res/layout/layout_edit_group.xml
-index 8d26f0e..1f45cf9 100644
+index 8d26f0e..f6178ca 100644
 --- a/app/src/main/res/layout/layout_edit_group.xml
 +++ b/app/src/main/res/layout/layout_edit_group.xml
 @@ -23,16 +23,16 @@
@@ -3355,7 +3428,7 @@ index 8d26f0e..1f45cf9 100644
                  app:cardElevation="0dp"
 -                app:cardCornerRadius="22dp"
 -                app:cardBackgroundColor="@color/liquid_glass"
-+                app:cardCornerRadius="10dp"
++                app:cardCornerRadius="@dimen/obs_radius"
 +                app:cardBackgroundColor="@color/liquid_solid"
                  app:strokeWidth="1dp"
                  app:strokeColor="@color/liquid_line">
@@ -3526,7 +3599,7 @@ index 79d38a8..81de58c 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_group_item.xml b/app/src/main/res/layout/layout_group_item.xml
-index c78a303..c068a23 100644
+index c78a303..06cbe98 100644
 --- a/app/src/main/res/layout/layout_group_item.xml
 +++ b/app/src/main/res/layout/layout_group_item.xml
 @@ -6,10 +6,13 @@
@@ -3628,7 +3701,7 @@ index c78a303..c068a23 100644
              android:visibility="gone"
              tools:text="@string/subscription_traffic"
              android:paddingTop="6dp"
-@@ -115,21 +113,31 @@
+@@ -115,21 +113,32 @@
                      android:textAppearance="?android:attr/textAppearanceSmall"
                      android:textColor="@color/liquid_muted"
                      tools:text="@string/group_status_empty"
@@ -3639,21 +3712,22 @@ index c78a303..c068a23 100644
                      android:maxLines="3" />
              </LinearLayout>
              <com.google.android.material.button.MaterialButton
--                android:id="@+id/group_update"
 +                android:letterSpacing="0"
 +                android:stateListAnimator="@null"
 +                android:elevation="0dp"
-+                                android:id="@+id/group_update"
+                 android:id="@+id/group_update"
                  style="?attr/borderlessButtonStyle"
                  android:layout_width="wrap_content"
                  android:layout_height="wrap_content"
                  android:text="@string/group_update"
-                 android:textColor="@color/liquid_accent"
+-                android:textColor="@color/liquid_accent"
++                android:textColor="@color/liquid_deep"
                  android:textAllCaps="false"
 -                app:backgroundTint="@color/liquid_selected"
 -                app:cornerRadius="18dp" />
-+                app:backgroundTint="@color/liquid_top"
-+                app:cornerRadius="9dp" />
++                app:backgroundTint="@color/nova_tone"
++                android:minHeight="48dp"
++                app:cornerRadius="24dp" />
          </LinearLayout>
 +        <com.google.android.material.progressindicator.LinearProgressIndicator
 +            android:id="@+id/subscription_update_progress"
@@ -3665,7 +3739,7 @@ index c78a303..c068a23 100644
      </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
 diff --git a/app/src/main/res/layout/layout_group_list.xml b/app/src/main/res/layout/layout_group_list.xml
-index 45c0f65..68b745e 100644
+index 45c0f65..436c405 100644
 --- a/app/src/main/res/layout/layout_group_list.xml
 +++ b/app/src/main/res/layout/layout_group_list.xml
 @@ -11,111 +11,110 @@
@@ -3720,7 +3794,7 @@ index 45c0f65..68b745e 100644
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
-+                android:layout_marginEnd="4dp"
++                android:layout_marginEnd="8dp"
 +                android:paddingStart="8dp"
 +                android:paddingEnd="8dp"
 +                android:paddingTop="12dp"
@@ -3747,7 +3821,7 @@ index 45c0f65..68b745e 100644
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
-+                android:layout_marginEnd="4dp"
++                android:layout_marginEnd="8dp"
 +                android:paddingStart="8dp"
 +                android:paddingEnd="8dp"
 +                android:paddingTop="12dp"
@@ -3774,7 +3848,7 @@ index 45c0f65..68b745e 100644
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
-+                android:layout_marginEnd="4dp"
++                android:layout_marginEnd="8dp"
 +                android:paddingStart="8dp"
 +                android:paddingEnd="8dp"
 +                android:paddingTop="12dp"
@@ -3801,12 +3875,12 @@ index 45c0f65..68b745e 100644
                  android:layout_width="wrap_content"
 +                android:layout_weight="1"
                  android:layout_height="wrap_content"
-+                android:layout_marginEnd="4dp"
++                android:layout_marginEnd="8dp"
 +                android:paddingStart="8dp"
 +                android:paddingEnd="8dp"
 +                android:paddingTop="12dp"
 +                android:paddingBottom="12dp"
-+                android:drawableTop="@drawable/nova_group"
++                android:drawableTop="@drawable/obs_ic_nodes"
 +                android:drawablePadding="8dp"
 +                android:textSize="13sp"
                  android:text="@string/flow_groups"
@@ -3941,18 +4015,21 @@ index 809c3b3..1b8e56b 100644
 +        app:indicatorColor="?selectedColorPrimary" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_logcat.xml b/app/src/main/res/layout/layout_logcat.xml
-index 8784dfe..4ccdd42 100644
+index 8784dfe..4448bea 100644
 --- a/app/src/main/res/layout/layout_logcat.xml
 +++ b/app/src/main/res/layout/layout_logcat.xml
-@@ -15,7 +15,7 @@
+@@ -15,9 +15,9 @@
          android:layout_height="wrap_content"
          android:orientation="horizontal"
          android:gravity="center_vertical"
 -        android:paddingStart="12dp"
 +        android:paddingStart="@dimen/obs_gutter"
          android:paddingEnd="8dp"
-         android:paddingTop="10dp">
+-        android:paddingTop="10dp">
++        android:paddingTop="12dp">
          <EditText
+             android:layout_width="0dp"
+             android:layout_height="48dp"
 @@ -27,28 +27,53 @@
              android:textColorHint="@color/liquid_muted"
              android:singleLine="true"
@@ -3969,21 +4046,9 @@ index 8784dfe..4ccdd42 100644
              android:layout_width="wrap_content"
              android:layout_height="wrap_content"
              android:text="@string/flow_latest"
--            android:textSize="14sp"
--            android:textColor="@color/liquid_accent"
--            android:id="@+id/flow_refresh"
--            android:paddingStart="16dp"
--            android:paddingEnd="16dp"
--            android:minHeight="48dp"
--            android:fontFamily="sans-serif-medium"
--            android:gravity="center"
--            android:clickable="true"
--            android:focusable="true"
--            android:background="@drawable/flow_touch"
--            android:layout_marginEnd="6dp"></TextView>
 +            android:layout_marginStart="8dp"
 +                android:id="@+id/flow_refresh" />
-     </LinearLayout>
++    </LinearLayout>
 +    <TextView
 +        android:layout_width="match_parent"
 +        android:layout_height="wrap_content"
@@ -4009,11 +4074,22 @@ index 8784dfe..4ccdd42 100644
 +            android:layout_height="wrap_content"
 +            android:background="@null"
 +            android:fontFamily="monospace"
-+            android:padding="14dp"
-+            android:textSize="12sp"
++            android:padding="12dp"
+             android:textSize="14sp"
+-            android:textColor="@color/liquid_accent"
+-            android:id="@+id/flow_refresh"
+-            android:paddingStart="16dp"
+-            android:paddingEnd="16dp"
+-            android:minHeight="48dp"
+-            android:fontFamily="sans-serif-medium"
+-            android:gravity="center"
+-            android:clickable="true"
 +            android:lineSpacingExtra="3dp"
 +            android:ems="10"
-+            android:focusable="true"
+             android:focusable="true"
+-            android:background="@drawable/flow_touch"
+-            android:layout_marginEnd="6dp"></TextView>
+-    </LinearLayout>
 +            android:gravity="start|top"
 +            android:textIsSelectable="true"
 +            tools:ignore="LabelFor"
@@ -4133,10 +4209,10 @@ index 567418e..a20f650 100644
 +    android:lineSpacingExtra="4dp"
 +    android:textColor="@color/liquid_ink" />
 diff --git a/app/src/main/res/layout/layout_main.xml b/app/src/main/res/layout/layout_main.xml
-index 83fcc8d..52ec769 100644
+index 83fcc8d..d05eff4 100644
 --- a/app/src/main/res/layout/layout_main.xml
 +++ b/app/src/main/res/layout/layout_main.xml
-@@ -1,133 +1,135 @@
+@@ -1,133 +1,142 @@
  <?xml version="1.0" encoding="utf-8"?>
 -<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
 +<androidx.drawerlayout.widget.DrawerLayout
@@ -4210,11 +4286,12 @@ index 83fcc8d..52ec769 100644
 +            android:clipChildren="false">
 +            <androidx.coordinatorlayout.widget.CoordinatorLayout
 +                android:id="@+id/fragment_holder"
-                 android:layout_width="match_parent"
++                android:layout_width="match_parent"
 +                android:layout_height="match_parent" />
-+            <com.google.android.material.progressindicator.CircularProgressIndicator
-+                android:id="@+id/fabProgress"
-+                android:layout_width="wrap_content"
++            <!-- Draw the embedded FAB above its anchor even when Material 3 resets its elevation. -->
++            <io.nekohasekai.sagernet.widget.StatsBar
++                android:id="@+id/stats"
+                 android:layout_width="match_parent"
                  android:layout_height="wrap_content"
 -                android:background="?android:attr/selectableItemBackground"
 -                android:orientation="vertical"
@@ -4234,7 +4311,20 @@ index 83fcc8d..52ec769 100644
 -                <TextView
 -                    android:id="@+id/rx"
 -                    android:layout_width="wrap_content"
--                    android:layout_height="wrap_content"
++                android:layout_gravity="bottom"
++                android:nextFocusUp="@+id/fab"
++                app:backgroundTint="@color/liquid_solid"
++                app:fabAlignmentMode="end"
++                app:elevation="0dp"
++                app:paddingBottomSystemWindowInsets="false"
++                app:paddingLeftSystemWindowInsets="false"
++                app:paddingRightSystemWindowInsets="false"
++                app:contentInsetStart="0dp"
++                app:hideOnScroll="true"
++                app:layout_scrollFlags="enterAlways|scroll">
++                <LinearLayout
++                    android:layout_width="match_parent"
+                     android:layout_height="wrap_content"
 -                    android:layout_columnWeight="1"
 -                    android:layout_gravity="fill_horizontal"
 -                    android:ellipsize="marquee"
@@ -4245,40 +4335,7 @@ index 83fcc8d..52ec769 100644
 -                <TextView
 -                    android:id="@+id/status"
 -                    android:layout_width="wrap_content"
-+                android:max="1"
-+                android:visibility="invisible"
-+                app:indicatorColor="?colorMaterial100"
-+                app:layout_anchor="@+id/fab"
-+                app:layout_anchorGravity="center"
-+                app:layout_behavior="io.nekohasekai.sagernet.widget.FabProgressBehavior"
-+                app:trackCornerRadius="9dp"
-+                app:trackThickness="8dp" />
-+            <io.nekohasekai.sagernet.widget.ServiceButton
-+                android:id="@+id/fab"
-+                android:layout_width="wrap_content"
-+                android:layout_height="wrap_content"
-+                android:elevation="6dp"
-+                android:contentDescription="@string/liquid_connect"
-+                android:nextFocusDown="@+id/stats"
-+                app:backgroundTint="?fabColorBackground"
-+                app:layout_anchor="@id/stats"
-+                app:pressedTranslationZ="6dp"
-+                app:srcCompat="@drawable/ic_service_idle" />
-+            <io.nekohasekai.sagernet.widget.StatsBar
-+                android:id="@+id/stats"
-+                android:layout_width="match_parent"
-+                android:layout_height="wrap_content"
-+                android:layout_gravity="bottom"
-+                android:nextFocusUp="@+id/fab"
-+                app:backgroundTint="@color/liquid_solid"
-+                app:fabAlignmentMode="end"
-+                app:elevation="1dp"
-+                app:contentInsetStart="0dp"
-+                app:hideOnScroll="true"
-+                app:layout_scrollFlags="enterAlways|scroll">
-+                <LinearLayout
-+                    android:layout_width="match_parent"
-                     android:layout_height="wrap_content"
+-                    android:layout_height="wrap_content"
 -                    android:layout_gravity="fill_horizontal"
 -                    android:ellipsize="end"
 -                    android:maxLines="1"
@@ -4298,8 +4355,8 @@ index 83fcc8d..52ec769 100644
 -        android:background="@drawable/liquid_dock" android:elevation="4dp" android:padding="5dp"/>
 +                    android:background="?android:attr/selectableItemBackground"
 +                    android:orientation="vertical"
-+                    android:paddingStart="18dp"
-+                    android:paddingEnd="90dp"
++                    android:paddingStart="16dp"
++                    android:paddingEnd="96dp"
 +                    android:paddingTop="8dp"
 +                    android:paddingBottom="8dp">
 +                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
@@ -4312,7 +4369,7 @@ index 83fcc8d..52ec769 100644
 +                        android:ellipsize="marquee"
 +                        android:singleLine="true"
 +                        android:textColor="@color/liquid_muted"
-+                        android:textSize="12sp" />
++                        android:textSize="14sp" />
 +                    <TextView
 +                        android:id="@+id/rx"
 +                        android:layout_width="0dp"
@@ -4322,7 +4379,7 @@ index 83fcc8d..52ec769 100644
 +                        android:ellipsize="marquee"
 +                        android:singleLine="true"
 +                        android:textColor="@color/liquid_muted"
-+                        android:textSize="12sp" />
++                        android:textSize="14sp" />
 +                    </LinearLayout>
 +                    <TextView
 +                        android:id="@+id/status"
@@ -4336,6 +4393,32 @@ index 83fcc8d..52ec769 100644
 +                        tools:text="@string/connection_test_available" />
 +                </LinearLayout>
 +            </io.nekohasekai.sagernet.widget.StatsBar>
++            <io.nekohasekai.sagernet.widget.ServiceButton
++                android:id="@+id/fab"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:elevation="4dp"
++                android:translationZ="4dp"
++                app:tint="@color/liquid_solid"
++                android:contentDescription="@string/liquid_connect"
++                android:nextFocusDown="@+id/stats"
++                app:backgroundTint="?fabColorBackground"
++                app:layout_anchor="@id/stats"
++                app:pressedTranslationZ="6dp"
++                app:srcCompat="@drawable/ic_service_idle" />
++            <com.google.android.material.progressindicator.CircularProgressIndicator
++                android:id="@+id/fabProgress"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:max="1"
++                android:translationZ="12dp"
++                android:visibility="invisible"
++                app:indicatorColor="@color/liquid_selected"
++                app:layout_anchor="@+id/fab"
++                app:layout_anchorGravity="center"
++                app:layout_behavior="io.nekohasekai.sagernet.widget.FabProgressBehavior"
++                app:trackCornerRadius="9dp"
++                app:trackThickness="8dp" />
 +        </androidx.coordinatorlayout.widget.CoordinatorLayout>
 +        <LinearLayout
 +            android:id="@+id/liquid_dock"
@@ -4376,7 +4459,7 @@ index 83fcc8d..52ec769 100644
          android:layout_width="wrap_content"
          android:layout_height="match_parent"
          android:layout_gravity="start"
-@@ -136,5 +138,4 @@
+@@ -136,5 +145,4 @@
          app:itemShapeFillColor="@color/navigation_item"
          app:itemTextColor="@color/navigation_icon"
          app:menu="@menu/main_drawer_menu" />
@@ -4400,7 +4483,7 @@ index 52e64d7..c8ceb69 100644
 +    android:lineSpacingExtra="4dp"
 +    android:textColor="@color/liquid_ink" />
 diff --git a/app/src/main/res/layout/layout_network.xml b/app/src/main/res/layout/layout_network.xml
-index f79fdf7..46e112c 100644
+index f79fdf7..f94d6a3 100644
 --- a/app/src/main/res/layout/layout_network.xml
 +++ b/app/src/main/res/layout/layout_network.xml
 @@ -10,16 +10,16 @@
@@ -4493,7 +4576,7 @@ index f79fdf7..46e112c 100644
              <TextView
                  android:layout_width="match_parent"
                  android:layout_height="wrap_content"
-@@ -100,17 +59,47 @@
+@@ -100,17 +59,48 @@
                  android:textSize="14sp"
                  android:textColor="@color/liquid_muted"
                  android:lineSpacingExtra="3dp"
@@ -4542,6 +4625,7 @@ index f79fdf7..46e112c 100644
 +                android:layout_width="0dp"
 +                android:layout_height="wrap_content"
 +                android:text="@string/flow_resources"
++                android:layout_marginStart="8dp"
 +                android:id="@+id/flow_assets_link"
 +                android:layout_weight="1" />
          </LinearLayout>
@@ -4600,7 +4684,7 @@ index 58378f2..d5170f2 100644
              app:passwordToggleEnabled="true">
              <com.google.android.material.textfield.TextInputEditText
 diff --git a/app/src/main/res/layout/layout_profile.xml b/app/src/main/res/layout/layout_profile.xml
-index 498f983..f28b143 100644
+index 498f983..2e1b814 100644
 --- a/app/src/main/res/layout/layout_profile.xml
 +++ b/app/src/main/res/layout/layout_profile.xml
 @@ -6,12 +6,15 @@
@@ -4632,7 +4716,7 @@ index 498f983..f28b143 100644
          <LinearLayout
              android:id="@+id/selected_view"
 -            android:layout_width="6dp"
-+            android:layout_width="3dp"
++            android:layout_width="4dp"
              android:layout_height="match_parent"
 -            android:background="?selectedColorPrimary"
 +            android:background="@color/liquid_accent"
@@ -4647,7 +4731,7 @@ index 498f983..f28b143 100644
 -            android:paddingEnd="10dp"
 -            android:paddingTop="10dp"
 -            android:paddingBottom="14dp">
-+            android:paddingStart="13dp"
++            android:paddingStart="12dp"
 +            android:paddingEnd="8dp"
 +            android:paddingTop="6dp"
 +            android:paddingBottom="7dp">
@@ -4682,9 +4766,9 @@ index 498f983..f28b143 100644
 +                        android:layout_width="wrap_content"
 +                        android:layout_height="wrap_content"
 +                        android:textAppearance="?android:attr/textAppearanceSmall"
-+                        android:textColor="@color/liquid_accent"
++                        android:textColor="@color/liquid_deep"
 +                        android:padding="0dp"
-+                        android:textSize="12sp"
++                        android:textSize="13sp"
 +                        android:fontFamily="sans-serif"
 +                        android:ellipsize="end"
 +                        android:maxLines="3" />
@@ -4700,7 +4784,7 @@ index 498f983..f28b143 100644
 -                    android:layout_weight="1"
 -                    android:textSize="17sp"
 -                    android:fontFamily="sans-serif-medium"
-+                    android:textColor="@color/liquid_accent"
++                    android:textColor="@color/liquid_deep"
 +                    android:textSize="14sp"
 +                    android:fontFamily="sans-serif"
                      android:ellipsize="end"
@@ -4732,7 +4816,7 @@ index 498f983..f28b143 100644
                      android:layout_gravity="top"
                      android:background="?attr/selectableItemBackgroundBorderless"
                      android:contentDescription="@string/share"
-@@ -90,7 +123,7 @@
+@@ -90,16 +123,16 @@
                  </LinearLayout>
                  <androidx.appcompat.widget.AppCompatImageView
                      android:id="@+id/remove"
@@ -4741,8 +4825,10 @@ index 498f983..f28b143 100644
                      android:layout_height="48dp"
                      android:layout_gravity="top"
                      android:background="?attr/selectableItemBackgroundBorderless"
-@@ -99,7 +132,7 @@
-                     android:padding="11dp"
+                     android:contentDescription="@string/delete"
+                     android:focusable="true"
+-                    android:padding="11dp"
++                    android:padding="12dp"
                      android:visibility="gone"
                      app:srcCompat="@drawable/ic_action_delete"
 -                    app:tint="@color/liquid_accent" />
@@ -4759,7 +4845,13 @@ index 498f983..f28b143 100644
                      android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3" />
-@@ -132,41 +165,7 @@
+@@ -127,46 +160,12 @@
+                     android:text="@string/traffic"
+                     android:textAppearance="?android:attr/textAppearanceSmall"
+                     android:textColor="@color/liquid_muted"
+-                    android:textSize="12sp"
++                    android:textSize="13sp"
+                     android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3" />
              </LinearLayout>
@@ -4981,7 +5073,7 @@ index 2205185..6fc18e1 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_route_item.xml b/app/src/main/res/layout/layout_route_item.xml
-index 506ee13..72b13a9 100644
+index 506ee13..eed9132 100644
 --- a/app/src/main/res/layout/layout_route_item.xml
 +++ b/app/src/main/res/layout/layout_route_item.xml
 @@ -6,10 +6,13 @@
@@ -5068,13 +5160,15 @@ index 506ee13..72b13a9 100644
                  android:layout_height="48dp"
                  android:layout_gravity="top"
                  android:background="?attr/selectableItemBackgroundBorderless"
-@@ -51,30 +72,20 @@
+@@ -51,30 +72,22 @@
                  android:padding="11dp"
                  android:visibility="gone"
                  app:srcCompat="@drawable/ic_file_cloud_queue"
 -                app:tint="@color/liquid_accent" />
 +                app:tint="@color/liquid_muted" />
              <androidx.appcompat.widget.SwitchCompat
++                app:trackTint="@color/nova_track"
++                app:thumbTint="@color/nova_thumb"
                  android:id="@+id/enable"
 +                android:minWidth="@dimen/obs_target"
                  android:layout_width="wrap_content"
@@ -5102,7 +5196,7 @@ index 506ee13..72b13a9 100644
              <LinearLayout
                  android:layout_width="0dp"
                  android:layout_height="wrap_content"
-@@ -85,9 +96,12 @@
+@@ -85,9 +98,12 @@
                      android:layout_width="wrap_content"
                      android:layout_height="wrap_content"
                      android:textAppearance="?android:attr/textAppearanceSmall"
@@ -5118,7 +5212,7 @@ index 506ee13..72b13a9 100644
                      android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3"
-@@ -117,15 +131,15 @@
+@@ -117,15 +133,15 @@
              </LinearLayout>
              <androidx.appcompat.widget.AppCompatImageView
                  android:id="@+id/edit"
@@ -5139,7 +5233,7 @@ index 506ee13..72b13a9 100644
      </LinearLayout>
  </com.google.android.material.card.MaterialCardView>
 diff --git a/app/src/main/res/layout/layout_scanner.xml b/app/src/main/res/layout/layout_scanner.xml
-index 18dcb2d..0ab4317 100644
+index 18dcb2d..ec46ef2 100644
 --- a/app/src/main/res/layout/layout_scanner.xml
 +++ b/app/src/main/res/layout/layout_scanner.xml
 @@ -10,27 +10,14 @@
@@ -5181,7 +5275,12 @@ index 18dcb2d..0ab4317 100644
          </LinearLayout>
          <ImageView
              android:id="@+id/ivFlashlight"
-@@ -55,4 +42,17 @@
+@@ -51,8 +38,21 @@
+             android:layout_height="52dp"
+             android:layout_gravity="center"
+             android:src="@drawable/zxl_flashlight_selector"
+-            android:padding="10dp"
++            android:padding="12dp"
              android:background="@drawable/flow_chip"
              android:contentDescription="@string/flow_flash" />
      </LinearLayout>
@@ -5235,7 +5334,7 @@ index 013cf53..0218042 100644
 \ No newline at end of file
 +</LinearLayout>
 diff --git a/app/src/main/res/layout/layout_stun.xml b/app/src/main/res/layout/layout_stun.xml
-index d072cfa..4401a92 100644
+index d072cfa..4928b22 100644
 --- a/app/src/main/res/layout/layout_stun.xml
 +++ b/app/src/main/res/layout/layout_stun.xml
 @@ -39,15 +39,7 @@
@@ -5294,9 +5393,12 @@ index d072cfa..4401a92 100644
                  </LinearLayout>
              </LinearLayout>
          </androidx.core.widget.NestedScrollView>
-@@ -106,15 +107,18 @@
+@@ -104,17 +105,20 @@
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
              android:orientation="vertical"
-             android:padding="14dp">
+-            android:padding="14dp">
++            android:padding="12dp">
              <com.google.android.material.button.MaterialButton
 -                android:layout_width="match_parent"
 +                android:letterSpacing="0"
@@ -5707,10 +5809,10 @@ index 43e300e..32fdaa9 100644
  </resources>
 diff --git a/app/src/main/res/values/obs_components.xml b/app/src/main/res/values/obs_components.xml
 new file mode 100644
-index 0000000..b10f208
+index 0000000..89a119f
 --- /dev/null
 +++ b/app/src/main/res/values/obs_components.xml
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,63 @@
 +<resources>
 +    <!-- Android implementation values; keep touch bounds independent of icon size. -->
 +    <dimen name="obs_gutter">16dp</dimen>
@@ -5718,6 +5820,7 @@ index 0000000..b10f208
 +    <dimen name="obs_header">64dp</dimen>
 +    <dimen name="obs_radius">16dp</dimen>
 +    <dimen name="obs_icon">24dp</dimen>
++    <color name="nova_on_primary_pressed">#36FFFFFF</color>
 +    <color name="obs_pressed">#212563EB</color>
 +    <color name="obs_danger">#B02A40</color>
 +    <color name="obs_warning">#92500A</color>
@@ -5775,12 +5878,11 @@ index 0000000..b10f208
 +</resources>
 diff --git a/app/src/main/res/values/obsidian.xml b/app/src/main/res/values/obsidian.xml
 new file mode 100644
-index 0000000..b605770
+index 0000000..7b3d72a
 --- /dev/null
 +++ b/app/src/main/res/values/obsidian.xml
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,15 @@
 +<resources>
-+    <string name="obs_brand" translatable="false">Obsidian</string>
 +    <color name="obs_green">#066653</color>
 +    <string name="obs_find">Search nodes or protocols</string>
 +    <string name="obs_lines">Matching lines</string>
