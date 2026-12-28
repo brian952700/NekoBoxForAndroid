@@ -21,5 +21,3 @@ build() {
     GOOS=android GOARCH="$2" CGO_ENABLED="$3" go build -trimpath -ldflags="-s -w" -o "$dst/jniLibs/$1/libyamabiko.so" ./cmd/yamabiko
 }
 build arm64-v8a arm64 0
-export CC="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android23-clang"
-build x86_64 amd64 1

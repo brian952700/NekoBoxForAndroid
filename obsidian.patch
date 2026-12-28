@@ -1,3 +1,364 @@
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt
+index d473560..4b29687 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/BoxInstance.kt
+@@ -25,6 +25,8 @@ import moe.matsuri.nb4a.net.LocalResolverImpl
+ import java.io.File
+ import moe.matsuri.nb4a.proxy.config.ConfigBean
+ import io.nekohasekai.sagernet.fmt.yamabikoConfig
++import io.nekohasekai.sagernet.fmt.xrayLink
++import io.nekohasekai.sagernet.fmt.XHttp
+ 
+ abstract class BoxInstance(
+     val profile: ProxyEntity
+@@ -122,6 +124,16 @@ abstract class BoxInstance(
+                         processes.start(commands)
+                     }
+ 
++                    bean is ConfigBean && bean.isXHttp -> {
++                        val binary = File(SagerNet.application.applicationInfo.nativeLibraryDir, "libxray.so")
++                        check(binary.canExecute()) { "Xray unavailable for this ABI" }
++                        check(bean.finalAddress == "127.0.0.1") { "Missing Xray loopback mapping" }
++                        val file = File.createTempFile("xray_", ".json", cacheDir)
++                        cacheFiles.add(file)
++                        file.writeText(XHttp.config(bean.xrayLink(), port, bean.finalPort))
++                        processes.start(listOf(binary.absolutePath, "run", "-config", file.absolutePath))
++                    }
++
+                     bean is ConfigBean && bean.isTsubasa -> {
+                         val binary = File(SagerNet.application.applicationInfo.nativeLibraryDir, "libyamabiko.so")
+                         check(binary.canExecute()) { "Yamabiko unavailable for this ABI" }
+@@ -232,4 +244,4 @@ abstract class BoxInstance(
+         }
+     }
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt b/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
+index 06bb501..ad7e0e9 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
+@@ -251,8 +251,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
+     var subscriptionAutoUpdate by profileCacheStore.boolean(Key.SUBSCRIPTION_AUTO_UPDATE)
+     var subscriptionAutoUpdateDelay by profileCacheStore.stringToInt(Key.SUBSCRIPTION_AUTO_UPDATE_DELAY) { 360 }
+ 
++    var chinaDefaultsApplied by configurationStore.boolean("chinaDefaultsAppliedV1")
+     var rulesFirstCreate by profileCacheStore.boolean("rulesFirstCreate")
+ 
+     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt b/app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt
+index ba21dde..bf6a950 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/ProfileManager.kt
+@@ -181,11 +181,17 @@ object ProfileManager {
+         }
+     }
+ 
+-    suspend fun getRules(): List<RuleEntity> {
++    @Synchronized
++    fun getRules(): List<RuleEntity> {
++        val dao = SagerDatabase.rulesDao
++        fun insert(rule: RuleEntity) {
++            rule.userOrder = dao.nextOrder() ?: 1L
++            dao.createRule(rule)
++        }
+         var rules = SagerDatabase.rulesDao.allRules()
+         if (rules.isEmpty() && !DataStore.rulesFirstCreate) {
+             DataStore.rulesFirstCreate = true
+-            createRule(
++            insert(
+                 RuleEntity(
+                     name = app.getString(R.string.route_opt_block_quic),
+                     port = "443",
+@@ -193,7 +199,7 @@ object ProfileManager {
+                     outbound = -2
+                 )
+             )
+-            createRule(
++            insert(
+                 RuleEntity(
+                     name = app.getString(R.string.route_opt_block_ads),
+                     domains = "geosite:category-ads-all",
+@@ -210,29 +216,52 @@ object ProfileManager {
+                 val country = c.substringBefore(":")
+                 val displayCountry = c.substringAfter(":")
+                 //
+-                if (country == "cn") createRule(
++                if (country == "cn") insert(
+                     RuleEntity(
+                         name = app.getString(R.string.route_play_store, displayCountry),
+                         domains = "googleapis.cn",
+-                    ), false
++                        enabled = true,
++                    )
+                 )
+-                createRule(
++                insert(
+                     RuleEntity(
+                         name = app.getString(R.string.route_bypass_domain, displayCountry),
+                         domains = "geosite:$country",
++                        enabled = country == "cn",
+                         outbound = -1
+-                    ), false
++                    )
+                 )
+-                createRule(
++                insert(
+                     RuleEntity(
+                         name = app.getString(R.string.route_bypass_ip, displayCountry),
+                         ip = "geoip:$country",
++                        enabled = country == "cn",
+                         outbound = -1
+-                    ), false
++                    )
+                 )
+             }
+             rules = SagerDatabase.rulesDao.allRules()
+         }
++        // Migrate only the original untouched, all-disabled China trio, once.
++        if (!DataStore.chinaDefaultsApplied) {
++            val cn = rules.filter { r ->
++                val original = when {
++                    r.domains == "googleapis.cn" && r.outbound == 0L -> R.string.route_play_store
++                    r.domains == "geosite:cn" && r.outbound == -1L -> R.string.route_bypass_domain
++                    r.ip == "geoip:cn" && r.outbound == -1L -> R.string.route_bypass_ip
++                    else -> null
++                }
++                original != null && r.name == app.getString(original, "中国") &&
++                    r.config.isEmpty() && r.packages.isEmpty() && r.port.isEmpty() &&
++                    r.sourcePort.isEmpty() && r.network.isEmpty() && r.source.isEmpty() && r.protocol.isEmpty() &&
++                    (r.ip.isEmpty() || r.domains.isEmpty())
++            }
++            if (cn.size == 3 && cn.none { it.enabled } && cn.map { it.domains }.distinct().size == 3) {
++                cn.forEach { it.enabled = true }
++                dao.updateRules(cn)
++            }
++            DataStore.chinaDefaultsApplied = true
++        }
+         return rules
+     }
+ 
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
+index dc6d193..b3cd5c2 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
+@@ -240,7 +240,7 @@ data class ProxyEntity(
+             is WireGuardBean -> false
+             is ShadowTLSBean -> false
+             is NekoBean -> false
+-            is ConfigBean -> configBean?.isTsubasa == true
++            is ConfigBean -> configBean?.let { it.isTsubasa || it.isXHttp } == true
+             else -> true
+         }
+     }
+@@ -257,7 +257,7 @@ data class ProxyEntity(
+             is HysteriaBean -> toUri()
+             is TuicBean -> toUri()
+             is AnyTLSBean -> toUri()
+-            is ConfigBean -> if (isTsubasa) tsubasaLink() else toUniversalLink()
++            is ConfigBean -> if (isXHttp) xrayLink() else if (isTsubasa) tsubasaLink() else toUniversalLink()
+             is NekoBean -> ""
+             else -> toUniversalLink()
+         }
+@@ -306,7 +306,7 @@ data class ProxyEntity(
+ 
+     fun needExternal(): Boolean {
+         return when (type) {
+-            TYPE_CONFIG -> configBean?.isTsubasa == true
++            TYPE_CONFIG -> configBean?.let { it.isTsubasa || it.isXHttp } == true
+             TYPE_TROJAN_GO -> true
+             TYPE_MIERU -> true
+             TYPE_NAIVE -> true
+@@ -543,4 +543,4 @@ data class ProxyEntity(
+     override fun describeContents(): Int {
+         return 0
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt b/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
+index 86a1cef..870183b 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
+@@ -123,7 +123,7 @@ fun buildConfig(
+         return list
+     }
+ 
+-    val extraRules = if (forTest) listOf() else SagerDatabase.rulesDao.enabledRules()
++    val extraRules = if (forTest) listOf() else io.nekohasekai.sagernet.database.ProfileManager.getRules().filter { it.enabled }
+     val extraProxies =
+         if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
+             rule.outbound.takeIf { it > 0 && it != proxy.id }
+@@ -406,6 +406,7 @@ fun buildConfig(
+ 
+                 // External proxy need a dokodemo-door inbound to forward the traffic
+                 // For external proxy software, their traffic must goes to v2ray-core to use protected fd.
++                if (bean is ConfigBean && bean.isXHttp) bean.prepareXray()
+                 if (bean is ConfigBean && bean.isTsubasa) bean.prepareTsubasa()
+                 bean.finalAddress = bean.serverAddress
+                 bean.finalPort = bean.serverPort
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java b/app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java
+new file mode 100644
+index 0000000..19979c0
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java
+@@ -0,0 +1,109 @@
++package io.nekohasekai.sagernet.fmt;
++
++import org.json.JSONArray;
++import org.json.JSONObject;
++import java.net.URI;
++import java.net.URLDecoder;
++import java.util.Locale;
++
++/** Build only an Xray outbound. The app owns both loopback endpoints. */
++public final class XHttp {
++    private static String decode(String s) throws Exception {
++        return URLDecoder.decode(s.replace("+", "%2B"), "UTF-8");
++    }
++
++    public static String param(String link, String name) throws Exception {
++        String query = link.split("#", 2)[0];
++        int start = query.indexOf('?');
++        if (start < 0) return "";
++        for (String part : query.substring(start + 1).split("&")) {
++            int pos = part.indexOf('=');
++            if (pos > 0 && decode(part.substring(0, pos)).equals(name))
++                return decode(part.substring(pos + 1));
++        }
++        return "";
++    }
++
++    public static JSONObject parse(String link) throws Exception {
++        String transport = param(link, "type").toLowerCase(Locale.ROOT);
++        if (!transport.equals("xhttp") && !transport.equals("splithttp")) return null;
++        String[] parts = link.split("#", 2);
++        URI uri = new URI(parts[0].split("[?]", 2)[0]);
++        String host = uri.getHost();
++        if (!"vless".equals(uri.getScheme()) || host == null || uri.getRawUserInfo() == null)
++            throw new IllegalArgumentException("Invalid VLESS endpoint");
++        if (host.startsWith("[")) host = host.substring(1, host.length()-1);
++        int port = uri.getPort() == -1 ? 443 : uri.getPort();
++        if (port < 1 || port > 65535) throw new IllegalArgumentException("Invalid port");
++        JSONObject data = new JSONObject().put("type", "xray-xhttp").put("link", link)
++            .put("server", host).put("server_port", port);
++        if (parts.length == 2) data.put("name", decode(parts[1]));
++        return data;
++    }
++
++    private static String value(String url, String name, String fallback) throws Exception {
++        String v = param(url, name);
++        return v.isEmpty() ? fallback : v;
++    }
++
++    public static String config(String link, int socks, int mapping) throws Exception {
++        JSONObject data = parse(link);
++        if (data == null || socks < 1 || mapping < 1 || socks > 65535 || mapping > 65535)
++            throw new IllegalArgumentException("Invalid XHTTP mapping");
++        String server = data.getString("server");
++        String address = "127.0.0.1";
++        String id = decode(new URI(link.split("[?#]",2)[0]).getRawUserInfo());
++        String security = value(link,"security","none").toLowerCase(Locale.ROOT);
++        String mode = value(link,"mode","auto");
++        if (!mode.matches("auto|packet-up|stream-up|stream-one"))
++            throw new IllegalArgumentException("Invalid XHTTP mode");
++        String sni = value(link,"sni",value(link,"serverName",server));
++        String host = value(link,"host",sni);
++        JSONObject xhttp = new JSONObject().put("host",host).put("path",value(link,"path","/")).put("mode",mode);
++        String extra = param(link,"extra");
++        if (!extra.isEmpty()) {
++            JSONObject options = new JSONObject(extra);
++            JSONObject down = options.optJSONObject("downloadSettings");
++            if (down != null) {
++                String endpoint = down.optString("address",server);
++                if ((!endpoint.isEmpty() && !server.equalsIgnoreCase(endpoint)) ||
++                        down.optInt("port",data.getInt("server_port")) != data.getInt("server_port"))
++                    throw new IllegalArgumentException("Separate XHTTP download endpoint is not supported");
++                down.put("address",address).put("port",mapping);
++                down.remove("sockopt");
++            }
++            xhttp.put("extra",options);
++        }
++        JSONObject stream = new JSONObject().put("network","xhttp").put("security",security).put("xhttpSettings",xhttp);
++        JSONObject tls = new JSONObject().put("serverName",sni);
++        String fp = param(link,"fp");
++        if (security.equals("tls")) {
++            if (!fp.isEmpty()) tls.put("fingerprint",fp);
++            String alpn = param(link,"alpn");
++            if (!alpn.isEmpty()) {
++                JSONArray protocols = new JSONArray();
++                for (String item : alpn.split(",")) protocols.put(item.trim());
++                tls.put("alpn",protocols);
++            }
++            stream.put("tlsSettings",tls);
++        } else if (security.equals("reality")) {
++            String key = value(link,"pbk",param(link,"publicKey"));
++            if (key.isEmpty()) throw new IllegalArgumentException("Missing REALITY public key");
++            tls.put("fingerprint",fp.isEmpty() ? "chrome" : fp)
++                .put("publicKey",key).put("shortId",value(link,"sid",param(link,"shortId")))
++                .put("spiderX",value(link,"spx","/"));
++            if (!param(link,"pqv").isEmpty()) tls.put("mldsa65Verify",param(link,"pqv"));
++            stream.put("realitySettings",tls);
++        } else if (!security.equals("none")) throw new IllegalArgumentException("Unknown XHTTP security");
++        JSONObject user = new JSONObject().put("id",id).put("encryption",value(link,"encryption","none"));
++        if (!param(link,"flow").isEmpty()) user.put("flow",param(link,"flow"));
++        JSONObject target = new JSONObject().put("address",address).put("port",mapping)
++            .put("users",new JSONArray().put(user));
++        JSONObject outbound = new JSONObject().put("protocol","vless").put("streamSettings",stream)
++            .put("settings",new JSONObject().put("vnext",new JSONArray().put(target)));
++        JSONObject inbound = new JSONObject().put("listen",address).put("port",socks).put("protocol","socks")
++            .put("settings",new JSONObject().put("udp",true).put("ip",address));
++        return new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
++            .put("inbounds",new JSONArray().put(inbound)).put("outbounds",new JSONArray().put(outbound)).toString();
++    }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/Xray.kt b/app/src/main/java/io/nekohasekai/sagernet/fmt/Xray.kt
+new file mode 100644
+index 0000000..d9f4499
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/Xray.kt
+@@ -0,0 +1,24 @@
++package io.nekohasekai.sagernet.fmt
++
++import moe.matsuri.nb4a.proxy.config.ConfigBean
++import org.json.JSONObject
++
++fun parseXHttp(link: String): ConfigBean? {
++    val data = XHttp.parse(link) ?: return null
++    return ConfigBean().apply {
++        type = 1
++        serverAddress = data.getString("server")
++        serverPort = data.getInt("server_port")
++        name = data.optString("name").ifBlank { serverAddress }
++        config = data.toString()
++    }
++}
++
++fun ConfigBean.xrayLink(): String =
++    JSONObject(config).getString("link").substringBefore('#') + "#" + android.net.Uri.encode(name.orEmpty())
++
++fun ConfigBean.prepareXray() {
++    val data = requireNotNull(XHttp.parse(xrayLink()))
++    serverAddress = data.getString("server")
++    serverPort = data.getInt("server_port")
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt b/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt
+index 93684a5..10a7cf7 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/v2ray/V2RayFmt.kt
+@@ -521,6 +521,7 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
+ }
+ 
+ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportOptions? {
++    if (bean.type == "xhttp" || bean.type == "splithttp") error("Reimport the original VLESS XHTTP link or refresh the subscription")
+     when (bean.type) {
+         "tcp" -> {
+             return null
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt b/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt
 index 3dbc532..0881f20 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt
@@ -20,6 +381,28 @@ index 3dbc532..0881f20 100644
              show()
          }
      } catch (e: Exception) {
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt b/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt
+index 7edc887..1c213e0 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ktx/Formats.kt
+@@ -155,9 +155,8 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
+                 Logs.w(it)
+             }
+         } else if (startsWith("vless://")) {
+-            Logs.d("Try parse vless link: $this")
+             runCatching {
+-                entities.add(parseV2Ray(this))
++                entities.add(io.nekohasekai.sagernet.fmt.parseXHttp(this) ?: parseV2Ray(this))
+             }.onFailure {
+                 Logs.w(it)
+             }
+@@ -245,4 +244,4 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
+ fun <T : Serializable> T.applyDefaultValues(): T {
+     initializeDefaultValues()
+     return this
+-}
+\ No newline at end of file
++}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt b/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt
 index e6d5c01..bd74cc9 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt
@@ -80,7 +463,7 @@ index f52d899..54256f2 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..30e1a78 100644
+index 8fc502e..b45ab8e 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 @@ -172,6 +172,14 @@ class ConfigurationFragment @JvmOverloads constructor(
@@ -98,15 +481,17 @@ index 8fc502e..30e1a78 100644
      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
          super.onViewCreated(view, savedInstanceState)
          if (select) view.findViewById<View>(R.id.flow_shelf).visibility = View.GONE
-@@ -180,6 +188,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -180,7 +188,9 @@ class ConfigurationFragment @JvmOverloads constructor(
          }
  
          if (!select) {
 +            toolbar.setTitle(R.string.liquid_nodes)
              toolbar.inflateMenu(R.menu.add_profile_menu)
++            toolbar.menu.findItem(R.id.action_add)?.isVisible = false
              toolbar.setOnMenuItemClickListener(this)
              view.findViewById<View>(R.id.flow_scan).setOnClickListener { toolbar.menu.findItem(R.id.action_scan_qr_code)?.let { onMenuItemClick(it) } }
-@@ -188,6 +197,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+             view.findViewById<View>(R.id.flow_clip).setOnClickListener { toolbar.menu.findItem(R.id.action_import_clipboard)?.let { onMenuItemClick(it) } }
+@@ -188,6 +198,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          } else {
              toolbar.setTitle(titleRes)
              toolbar.setNavigationIcon(R.drawable.ic_navigation_close)
@@ -114,7 +499,7 @@ index 8fc502e..30e1a78 100644
              toolbar.setNavigationOnClickListener {
                  requireActivity().finish()
              }
-@@ -911,6 +921,14 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -911,6 +922,14 @@ class ConfigurationFragment @JvmOverloads constructor(
          ProfileManager.Listener,
          GroupManager.Listener {
  
@@ -129,7 +514,7 @@ index 8fc502e..30e1a78 100644
          var selectedGroupIndex = 0
          var groupList: ArrayList<ProxyGroup> = ArrayList()
          var groupFragments: HashMap<Long, GroupFragment> = HashMap()
-@@ -949,11 +967,12 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -949,11 +968,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                  if (runFunc != null) {
                      runFunc {
                          groupList = newGroupList
@@ -143,7 +528,7 @@ index 8fc502e..30e1a78 100644
                          if (!select) {
                              groupPager.registerOnPageChangeCallback(updateSelectedCallback)
                          }
-@@ -991,6 +1010,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -991,6 +1011,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          override suspend fun groupAdd(group: ProxyGroup) {
              tabLayout.post {
                  groupList.add(group)
@@ -151,7 +536,7 @@ index 8fc502e..30e1a78 100644
  
                  if (groupList.any { !it.ungrouped }) tabLayout.post {
                      tabLayout.visibility = View.VISIBLE
-@@ -1007,6 +1027,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1007,6 +1028,7 @@ class ConfigurationFragment @JvmOverloads constructor(
  
              tabLayout.post {
                  groupList.removeAt(index)
@@ -159,7 +544,7 @@ index 8fc502e..30e1a78 100644
                  notifyItemRemoved(index)
              }
          }
-@@ -1051,7 +1072,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1051,7 +1073,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              container: ViewGroup?,
              savedInstanceState: Bundle?,
          ): View {
@@ -168,7 +553,7 @@ index 8fc502e..30e1a78 100644
          }
  
          lateinit var undoManager: UndoSnackbarManager<ProxyEntity>
-@@ -1081,6 +1102,33 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1081,6 +1103,33 @@ class ConfigurationFragment @JvmOverloads constructor(
  
          lateinit var layoutManager: LinearLayoutManager
          lateinit var configurationListView: RecyclerView
@@ -202,7 +587,7 @@ index 8fc502e..30e1a78 100644
  
          val select by lazy {
              try {
-@@ -1171,6 +1219,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1171,6 +1220,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              ProfileManager.addListener(adapter!!)
              GroupManager.addListener(adapter!!)
              configurationListView.adapter = adapter
@@ -210,7 +595,7 @@ index 8fc502e..30e1a78 100644
              configurationListView.setItemViewCacheSize(20)
  
              if (!select) {
-@@ -1282,7 +1331,11 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1282,7 +1332,11 @@ class ConfigurationFragment @JvmOverloads constructor(
  
              private val updated = HashSet<ProxyEntity>()
  
@@ -222,7 +607,7 @@ index 8fc502e..30e1a78 100644
                  if (name.isEmpty()) {
                      reloadProfiles()
                      return
-@@ -1457,6 +1510,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1457,6 +1511,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
  
                  configurationListView.post {
@@ -230,7 +615,7 @@ index 8fc502e..30e1a78 100644
                      configurationIdList.clear()
                      configurationIdList.addAll(newProfileIds)
                      notifyDataSetChanged()
-@@ -1536,7 +1590,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1536,7 +1591,7 @@ class ConfigurationFragment @JvmOverloads constructor(
  
                  profileName.text = proxyEntity.displayName()
                  profileType.text = proxyEntity.displayType()
@@ -239,7 +624,7 @@ index 8fc502e..30e1a78 100644
  
                  var rx = proxyEntity.rx
                  var tx = proxyEntity.tx
-@@ -1579,7 +1633,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1579,7 +1634,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                      }
                  } else if (proxyEntity.status == 1) {
                      profileStatus.text = getString(R.string.available, proxyEntity.ping)
@@ -537,7 +922,7 @@ index 6e3a39e..3ab25ad 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..53c0eaa 100644
+index 5a2a20d..3a62354 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -9,16 +9,16 @@ import android.text.format.Formatter
@@ -712,19 +1097,18 @@ index 5a2a20d..53c0eaa 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +160,10 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -112,7 +160,9 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
 -    private lateinit var orb:TideButton
 +    private lateinit var summary: LinearLayout
 +    private lateinit var power:TextView
-+    private lateinit var plot:ObsidianPlot
 +    private lateinit var panel:LinearLayout
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,86 +171,190 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +170,195 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -773,10 +1157,16 @@ index 5a2a20d..53c0eaa 100644
 -                    DataStore.nightTheme=mode
 -                    Theme.currentNightMode=mode
 -                    Theme.applyNightTheme()
--                }
--            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
 +            setBackgroundColor(ctx.tint(R.color.liquid_top))
 +            contentInsetStartWithNavigation = resources.getDimensionPixelSize(R.dimen.obs_header)
++            inflateMenu(R.menu.xray_home)
++            setOnMenuItemClickListener { item ->
++                if (item.hasSubMenu()) false else {
++                    host.importFromDashboard(item.itemId)
++                    true
+                 }
+-            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
++            }
 +            addView(ImageButton(ctx).apply {
 +                contentDescription = getString(R.string.obs_about)
 +                setImageResource(R.drawable.nova_info)
@@ -931,8 +1321,6 @@ index 5a2a20d..53c0eaa 100644
 +        up = metric(R.string.liquid_up, R.drawable.obs_ic_up, R.color.obs_green)
 +        ping = metric(R.string.liquid_ping)
 +        panel.cell(metrics)
-+        plot=ObsidianPlot(ctx).apply { visibility = View.GONE }
-+        panel.cell(plot,-1,ctx.dp(102),gap=16)
 +        overview.cell(panel,gap=16)
 +        val top=LinearLayout(ctx).apply {gravity=Gravity.CENTER_VERTICAL; minimumHeight=target}
 +        heading=ctx.label(getString(R.string.liquid_current),20,bold=true).apply { maxLines=3; ViewCompat.setAccessibilityHeading(this, true); gravity=Gravity.START or Gravity.CENTER_VERTICAL }
@@ -966,7 +1354,7 @@ index 5a2a20d..53c0eaa 100644
          return root
      }
  
-@@ -210,7 +365,7 @@ class LiquidHome : ToolbarFragment() {
+@@ -210,7 +369,7 @@ class LiquidHome : ToolbarFragment() {
          renderState(DataStore.serviceState)
      }
      override fun onResume(){ super.onResume(); refresh() }
@@ -975,12 +1363,11 @@ index 5a2a20d..53c0eaa 100644
      fun refresh(){
          if(view==null)return
          load?.cancel()
-@@ -221,10 +376,11 @@ class LiquidHome : ToolbarFragment() {
+@@ -221,10 +380,10 @@ class LiquidHome : ToolbarFragment() {
                  active to dao.getByGroup(DataStore.selectedGroup)
              }
              loading=false
 -            if(selected?.id!=snapshot.first?.id){test?.cancel();ping.text="—"}
-+            if(selected?.id!=snapshot.first?.id){plot.reset();test?.cancel();ping.text="—"}
              selected=snapshot.first
 +            renderState(DataStore.serviceState)
              rows=snapshot.second
@@ -989,7 +1376,7 @@ index 5a2a20d..53c0eaa 100644
              ping.text=latency(selected)
              drawNodes()
          }
-@@ -232,33 +388,87 @@ class LiquidHome : ToolbarFragment() {
+@@ -232,33 +391,87 @@ class LiquidHome : ToolbarFragment() {
      private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
      private fun drawNodes(){
          val ctx=requireContext()
@@ -1089,7 +1476,7 @@ index 5a2a20d..53c0eaa 100644
          }
      }
      private fun choose(n:ProxyEntity){
-@@ -293,8 +503,22 @@ class LiquidHome : ToolbarFragment() {
+@@ -293,8 +506,21 @@ class LiquidHome : ToolbarFragment() {
      }
      fun renderState(s:BaseService.State){
          if(view==null)return
@@ -1110,18 +1497,9 @@ index 5a2a20d..53c0eaa 100644
 +        power.alpha = if (power.isEnabled) 1f else 0.6f
 +        power.setBackgroundResource(if(s.canStop) R.drawable.obs_stop else R.drawable.obs_power)
 +        status.setTextColor(requireContext().tint(if(s.connected) R.color.obs_green else R.color.liquid_ink))
-+        if (!s.connected) plot.reset()
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,6 +530,7 @@ class LiquidHome : ToolbarFragment() {
-     fun rates(tx:Long,rx:Long){
-         if(view==null || !DataStore.serviceState.connected)return
-         val ctx=requireContext()
-+        plot.sample(tx,rx)
-         down.text=getString(R.string.speed,Formatter.formatShortFileSize(ctx,rx))
-         up.text=getString(R.string.speed,Formatter.formatShortFileSize(ctx,tx))
-     }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
 index f1e9a80..9673e76 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
@@ -1447,6 +1825,45 @@ index 2116c23..dbc5172 100644
          isEnabled = false
          setStatus(app.getText(R.string.connection_test_testing))
          runOnDefaultDispatcher {
+diff --git a/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java b/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java
+index 5f50b1e..cba0792 100644
+--- a/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java
++++ b/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigBean.java
+@@ -49,6 +49,15 @@ public class ConfigBean extends InternalBean {
+         }
+     }
+ 
++    public boolean isXHttp() {
++        if (!Integer.valueOf(1).equals(type) || config == null || !config.contains("xray-xhttp")) return false;
++        try {
++            return "xray-xhttp".equals(new org.json.JSONObject(config).optString("type"));
++        } catch (org.json.JSONException ignored) {
++            return false;
++        }
++    }
++
+     public boolean isTsubasa() {
+         if (!Integer.valueOf(1).equals(type) || config == null || !config.contains("tsubasa")) return false;
+         try {
+@@ -59,9 +68,10 @@ public class ConfigBean extends InternalBean {
+     }
+ 
+     @Override
+-    public boolean canMapping() { return isTsubasa(); }
++    public boolean canMapping() { return isTsubasa() || isXHttp(); }
+ 
+     public String displayType() {
++        if (isXHttp()) return "VLESS · XHTTP · Xray";
+         if (isTsubasa()) return "Tsubasa";
+         if (type != null && type == 1 && JavaUtil.isNotBlank(config)) {
+             try {
+@@ -93,4 +103,4 @@ public class ConfigBean extends InternalBean {
+             return new ConfigBean[size];
+         }
+     };
+-}
+\ No newline at end of file
++}
 diff --git a/app/src/main/res/color/navigation_icon.xml b/app/src/main/res/color/navigation_icon.xml
 index 99c3f94..53015b5 100644
 --- a/app/src/main/res/color/navigation_icon.xml
@@ -5665,6 +6082,88 @@ index ca78ed7..848fcb3 100644
 -</menu>
 \ No newline at end of file
 +</menu>
+diff --git a/app/src/main/res/menu/xray_home.xml b/app/src/main/res/menu/xray_home.xml
+new file mode 100644
+index 0000000..135cb2a
+--- /dev/null
++++ b/app/src/main/res/menu/xray_home.xml
+@@ -0,0 +1,76 @@
++<?xml version="1.0" encoding="utf-8"?>
++<menu xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto">
++    <item
++        android:id="@+id/action_add"
++        android:icon="@drawable/obs_ic_add"
++        android:title="@string/add_profile"
++        app:showAsAction="always">
++        <menu>
++            <item
++                android:id="@+id/action_scan_qr_code"
++                android:title="@string/add_profile_methods_scan_qr_code" />
++            <item
++                android:id="@+id/action_import_clipboard"
++                android:title="@string/action_import" />
++            <item
++                android:id="@+id/action_import_file"
++                android:title="@string/action_import_file" />
++            <item android:title="@string/add_profile_methods_manual_settings">
++                <menu>
++                    <item
++                        android:id="@+id/action_new_socks"
++                        android:title="@string/action_socks" />
++                    <item
++                        android:id="@+id/action_new_http"
++                        android:title="@string/action_http" />
++                    <item
++                        android:id="@+id/action_new_ss"
++                        android:title="@string/action_shadowsocks" />
++                    <item
++                        android:id="@+id/action_new_vmess"
++                        android:title="@string/action_vmess" />
++                    <item
++                        android:id="@+id/action_new_vless"
++                        android:title="VLESS" />
++                    <item
++                        android:id="@+id/action_new_trojan"
++                        android:title="@string/action_trojan" />
++                    <item
++                        android:id="@+id/action_new_trojan_go"
++                        android:title="@string/action_trojan_go" />
++                    <item
++                        android:id="@+id/action_new_mieru"
++                        android:title="@string/action_mieru" />
++                    <item
++                        android:id="@+id/action_new_naive"
++                        android:title="@string/action_naive" />
++                    <item
++                        android:id="@+id/action_new_hysteria"
++                        android:title="@string/action_hysteria" />
++                    <item
++                        android:id="@+id/action_new_tuic"
++                        android:title="@string/action_tuic" />
++                    <item
++                        android:id="@+id/action_new_shadowtls"
++                        android:title="@string/action_shadowtls" />
++                    <item
++                        android:id="@+id/action_new_anytls"
++                        android:title="@string/action_anytls" />
++                    <item
++                        android:id="@+id/action_new_ssh"
++                        android:title="@string/action_ssh" />
++                    <item
++                        android:id="@+id/action_new_wg"
++                        android:title="@string/action_wireguard" />
++                    <item
++                        android:id="@+id/action_new_config"
++                        android:title="@string/custom_config" />
++                    <item
++                        android:id="@+id/action_new_chain"
++                        android:title="@string/proxy_chain" />
++                </menu>
++            </item>
++        </menu>
++    </item>
++</menu>
 diff --git a/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml b/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 index 036d09b..93e3c28 100644
 --- a/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
@@ -6089,3 +6588,25 @@ index 7c07c55..b8c315f 100755
 -curl -fLSsO https://github.com/SagerNet/sing-geosite/releases/download/$VERSION_GEOSITE/geosite.db
 +curl --retry 3 -fLSsO https://github.com/SagerNet/sing-geosite/releases/download/$VERSION_GEOSITE/geosite.db
  xz -9 geosite.db
+diff --git a/buildSrc/src/main/kotlin/Helpers.kt b/buildSrc/src/main/kotlin/Helpers.kt
+index 3561cdd..b693ed3 100644
+--- a/buildSrc/src/main/kotlin/Helpers.kt
++++ b/buildSrc/src/main/kotlin/Helpers.kt
+@@ -170,10 +170,7 @@ fun Project.setupApp() {
+             reset()
+             isEnable = true
+             isUniversalApk = false
+-            include("armeabi-v7a")
+             include("arm64-v8a")
+-            include("x86")
+-            include("x86_64")
+         }
+ 
+         flavorDimensions += "vendor"
+@@ -217,4 +214,4 @@ fun Project.setupApp() {
+             jniLibs.srcDir("executableSo")
+         }
+     }
+-}
+\ No newline at end of file
++}
