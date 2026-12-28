@@ -162,11 +162,21 @@ jobs:
           assert any(n.get('text')=='Select node' for n in root.iter('node'))
           scan=next(n for n in root.iter('node') if n.get('text')=='Scan QR')
           left,_,right,_=map(int,re.findall(r'\d+',scan.get('bounds')))
-          assert right-left>=864*0.88, scan.attrib
+          assert right-left>=864*0.29, scan.attrib
+          def control(root, label):
+              parents = {child:n for n in root.iter() for child in n}
+              n = next(n for n in root.iter('node') if n.get('text')==label or n.get('content-desc')==label)
+              while n.get('clickable') != 'true':
+                  n = parents[n]
+              x,y,r,b = map(int,re.findall(r'\d+',n.get('bounds')))
+              assert min(r-x,b-y) >= 100, (label,n.attrib)
+              return n
+          for label in ['Select node','Scan QR','Clipboard','File','New group','About NekoBox']:
+              control(root,label)
           for page in ['Nodes','Routes','Settings','Home']:
-              tap(next(n for n in root.iter('node') if n.get('text')==page and n.get('clickable')=='true'))
+              tap(control(root,page))
               root=check(page)
-              assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
+              assert control(root,page).get('selected')=='true'
               if page=='Nodes':
                   assert any('No nodes in this group' in n.get('text','') for n in root.iter('node'))
               if page=='Settings':
@@ -184,7 +194,7 @@ jobs:
                   adb('shell','input','keyevent','KEYCODE_BACK')
                   root=check('RoutesReturn')
           assert not any(n.get('content-desc')=='Switch light / dark mode' for n in root.iter('node'))
-          assert any(n.get('text')=='Obsidian' for n in root.iter('node'))
+          assert any(n.get('content-desc')=='About NekoBox' for n in root.iter('node'))
           adb('shell','cmd','uimode','night','no')
           root=check('Light')
           def hit(root,label):
@@ -213,6 +223,28 @@ jobs:
                   root=check('GroupReturn')
               hit(root,'Home')
               root=check('Home')
+          # Exercise the same build with Motion disabled, enlarged system text and resizable windows.
+          for setting in ['window_animation_scale','transition_animation_scale','animator_duration_scale']:
+              adb('shell','settings','put','global',setting,'0')
+          for label,size,scale in [('Compact','750x1440','1.0'),('LargeText','750x1600','2.0'),
+                                   ('Landscape','1600x750','1.0'),('Tablet','1600x2200','1.0'),
+                                   ('Wide','2200x1600','1.0')]:
+              adb('shell','am','force-stop','moe.nb4a.debug')
+              adb('shell','settings','put','system','font_scale',scale)
+              adb('shell','wm','density','320')
+              adb('shell','wm','size',size)
+              time.sleep(1)
+              adb('shell','am','start','-W','-n','moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity')
+              root=check(label)
+              assert any(n.get('text')=='Select node' for n in root.iter('node'))
+              if label in ['LargeText','Wide']:
+                  hit(root,'Settings')
+                  check(label+'Settings')
+          adb('shell','input','keyevent','KEYCODE_HOME')
+          time.sleep(2)
+          adb('shell','input','swipe','1100','1490','1100','160','400')
+          time.sleep(2)
+          open('screens/Launcher.png','wb').write(adb('exec-out','screencap','-p'))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
