@@ -165,7 +165,12 @@ jobs:
           assert right-left>=864*0.29, scan.attrib
           def control(root, label):
               parents = {child:n for n in root.iter() for child in n}
-              n = next(n for n in root.iter('node') if n.get('text')==label or n.get('content-desc')==label)
+              matches = [n for n in root.iter('node') if n.get('text')==label or n.get('content-desc')==label]
+              if label in ['Home','Nodes','Settings','Routes']:
+                  # The toolbar title can match the active destination. Only use the selected label then.
+                  n = next((n for n in matches if n.get('selected')=='true'),matches[-1])
+              else:
+                  n = matches[0]
               while n.get('clickable') != 'true':
                   n = parents[n]
               x,y,r,b = map(int,re.findall(r'\d+',n.get('bounds')))
@@ -176,7 +181,7 @@ jobs:
           for page in ['Nodes','Routes','Settings','Home']:
               tap(control(root,page))
               root=check(page)
-              assert control(root,page).get('selected')=='true'
+              assert control(root,page).get('selected')=='true', (page,control(root,page).attrib)
               if page=='Nodes':
                   assert any('No nodes in this group' in n.get('text','') for n in root.iter('node'))
               if page=='Settings':
