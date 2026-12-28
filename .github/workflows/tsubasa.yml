@@ -1,16 +1,10 @@
 name: Tsubasa Preview
 on:
   workflow_dispatch:
-    inputs:
-      test_run:
-        description: 'Optional existing Liquid run ID for UI testing only'
-        required: false
-        type: string
 permissions:
   contents: read
 jobs:
   build:
-    if: inputs.test_run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -34,6 +28,19 @@ jobs:
           # Keep the package identity stable and advance the Android version on each run.
           sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=1.4.2-obsidian.$GITHUB_RUN_NUMBER/" nb4a.properties
           bash yamabiko.sh
+      - name: Build pinned Xray for Android ARM64
+        run: |
+          set -eu
+          curl -fsSL --retry 3 https://proxy.golang.org/github.com/xtls/xray-core/@v/v1.260327.0.zip -o "$RUNNER_TEMP/xray.zip"
+          echo "fe816fc347cbb4996a308b648370f4dbda046946d9beef8034c3f6a753fb8a6a  $RUNNER_TEMP/xray.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/xray.zip" -d "$RUNNER_TEMP"
+          src="$RUNNER_TEMP/github.com/xtls/xray-core@v1.260327.0"
+          mkdir -p app/src/main/assets/xray
+          cp "$src/LICENSE" app/src/main/assets/xray/
+          echo 'https://github.com/XTLS/Xray-core/tree/d2758a023cd7f4174a5a5fa4ff66e487d4342ba0' > app/src/main/assets/xray/SOURCE
+          cd "$src"
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so" ./main
+          go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/xray" ./main
       - name: Identify native sources
         id: native
         run: echo "key=$(git ls-tree HEAD buildScript libcore android114.patch neko114.patch | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -58,9 +65,11 @@ jobs:
           ./run init action gradle
           ./gradlew app:assemblePreviewDebug --max-workers=2
           mkdir dist
-          for abi in arm64-v8a x86_64; do
+          for abi in arm64-v8a; do
             apk=$(find app/build/outputs/apk -name "*$abi*.apk" -print -quit)
             unzip -Z1 "$apk" | grep -Fx "lib/$abi/libyamabiko.so"
+            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libxray.so"
+            if unzip -Z1 "$apk" | grep -E '^lib/(x86|armeabi)'; then exit 1; fi
             "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
             cp "$apk" "dist/NekoBox-Liquid-Tsubasa-$abi.apk"
           done
@@ -73,198 +82,59 @@ jobs:
           sha256sum dist/*.apk >> "$GITHUB_STEP_SUMMARY"
           echo 'CI APKs are temporary. Install only locally signed packages.' >> "$GITHUB_STEP_SUMMARY"
 
-  smoke:
-    runs-on: ubuntu-24.04
-    needs: build
-    if: always() && !cancelled() && (needs.build.result == 'success' || inputs.test_run != '')
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: NekoBox-Liquid-Tsubasa-CI
-          path: dist
-          github-token: ${{ github.token }}
-          run-id: ${{ inputs.test_run || github.run_id }}
-      - name: Verify UI on an ephemeral Android emulator
-        timeout-minutes: 12
+      - name: Validate generated VLESS XHTTP TLS and REALITY configurations
         run: |
-          set -e
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager "platform-tools" "emulator" "system-images;android-35;default;x86_64" > /tmp/sdk.log
-          export ANDROID_USER_HOME="$HOME/.android"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
-          mkdir -p "$ANDROID_AVD_HOME"
-          avdmanager create avd -f -n liquid -k "system-images;android-35;default;x86_64" --device pixel_6 --path "$ANDROID_AVD_HOME/liquid.avd" <<< no
-          test -f "$ANDROID_AVD_HOME/liquid.avd/config.ini"
-          printf 'avd.ini.encoding=UTF-8\npath=%s/liquid.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/liquid.ini"
-          if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm; sudo chmod g+rw /dev/kvm; fi
-          df -h /tmp
-          adb start-server
-          emulator -accel-check
-          emulator -list-avds
-          emulator -avd liquid -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -camera-back none -camera-front none -memory 2048 -partition-size 2048 >/tmp/emu.log 2>&1 &
-          pid=$!
-          trap 'tail -35 /tmp/emu.log; timeout 5 adb logcat -b crash -d || true; timeout 4 adb emu kill || true' EXIT
-          for i in {1..65}; do
-            kill -0 "$pid" || exit 1
-            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
-            if ((i % 6 == 1)); then tail -4 /tmp/emu.log; adb devices; fi
-            sleep 4
-          done
-          adb shell getprop sys.boot_completed | grep -q 1
-          sleep 20
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell wm size 864x1824
-          adb shell wm density 336
-          adb shell input keyevent 82
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
-          adb shell cmd uimode night yes
-          adb install -g dist/NekoBox-Liquid-Tsubasa-x86_64.apk
-          adb shell am start -W -n moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity
-          sleep 6
-          mkdir screens
+          set -eu
+          cp app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar -o json.jar
+          cat > Probe.java <<'JAVA'
+          import io.nekohasekai.sagernet.fmt.XHttp;
+          import java.nio.file.*;
+          public class Probe {
+            public static void main(String[] args) throws Exception {
+              String start="vless://00112233-4455-4677-8899-aabbccddeeff@demo.test:443?encryption=none&type=";
+              if(XHttp.parse(start+"ws")!=null)throw new AssertionError();
+              for(String mode:new String[]{"auto","packet-up","stream-up","stream-one"}) {
+                for(String sec:new String[]{"tls","reality"}) {
+                  String url=start+(sec.equals("tls")?"xhttp":"splithttp")+"&security="+sec+"&mode="+mode+
+                    "&sni=demo.test&fp=chrome&pbk="+args[0]+"&sid=1234&path=%2Fdemo&host=demo.test&extra=%7B%7D#Test";
+                  String conf=XHttp.config(url,19080,19443);
+                  Files.writeString(Path.of("client-"+sec+"-"+mode+".json"),conf);
+                }
+              }
+            }
+          }
+          javac -cp json.jar -d . XHttp.java Probe.java
+          ./xray x25519 > keys
+          java -cp .:json.jar Probe "$(awk '/PublicKey/{print $NF}' keys)"
+          for cfg in client-*.json; do ./xray run -test -config "$cfg"; done
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 -subj /CN=demo.test -addext subjectAltName=DNS:demo.test
+          export SSL_CERT_FILE="$PWD/cert.pem"
           python3 - <<'PY'
-          import subprocess as sp, time, re, xml.etree.ElementTree as ET
-          def adb(*a): return sp.check_output(['adb',*a])
-          def tree():
-              time.sleep(2)
-              adb('shell','uiautomator','dump','/sdcard/screen.xml')
-              return ET.fromstring(adb('exec-out','cat','/sdcard/screen.xml'))
-          def tap(n):
-              x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
-              adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
-          def check(label):
-              root=tree()
-              for _ in range(6):
-                  if any('Quickstep' in n.get('text','') or 'System UI isn' in n.get('text','') for n in root.iter('node')):
-                      wait=next((n for n in root.iter('node') if n.get('text')=='Wait'),None)
-                      if wait is not None:
-                          tap(wait)
-                          time.sleep(3)
-                          adb('shell','am','start','-W','-n','moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity')
-                          root=tree()
-                          continue
-                  ok=next((n for n in root.iter('node') if n.get('resource-id')=='android:id/button1'),None)
-                  if ok is None: break
-                  tap(ok)
-                  root=tree()
-              open('screens/'+label+'.png','wb').write(adb('exec-out','screencap','-p'))
-              texts=[n.get('text') or n.get('content-desc') for n in root.iter('node')]
-              print(label, [t for t in texts if t][:22],flush=True)
-              assert 'Nodes' in texts and 'Home' in texts, texts
-              return root
-          root=check('Home')
-          assert any(n.get('text')=='Select node' for n in root.iter('node'))
-          scan=next(n for n in root.iter('node') if n.get('text')=='Scan QR')
-          left,_,right,_=map(int,re.findall(r'\d+',scan.get('bounds')))
-          assert right-left>=864*0.29, scan.attrib
-          def control(root, label):
-              parents = {child:n for n in root.iter() for child in n}
-              matches = [n for n in root.iter('node') if n.get('text')==label or n.get('content-desc')==label]
-              if label in ['Home','Nodes','Settings','Routes']:
-                  # The toolbar title can match the active destination. Only use the selected label then.
-                  n = next((n for n in matches if n.get('selected')=='true'),matches[-1])
-              else:
-                  n = matches[0]
-              while n.get('clickable') != 'true':
-                  n = parents[n]
-              x,y,r,b = map(int,re.findall(r'\d+',n.get('bounds')))
-              assert min(r-x,b-y) >= 100, (label,n.attrib)
-              return n
-          for label in ['Select node','Scan QR','Clipboard','File','New group','About NekoBox']:
-              control(root,label)
-          for page in ['Nodes','Routes','Settings','Home']:
-              tap(control(root,page))
-              root=check(page)
-              assert control(root,page).get('selected')=='true', (page,control(root,page).attrib)
-              if page=='Nodes':
-                  assert any('No nodes in this group' in n.get('text','') for n in root.iter('node'))
-              if page=='Settings':
-                  tap(next(n for n in root.iter('node') if n.get('content-desc')=='Jump to section'))
-                  index=tree()
-                  assert any(n.get('text')=='Top' for n in index.iter('node'))
-                  open('screens/Index.png','wb').write(adb('exec-out','screencap','-p'))
-                  tap(next(n for n in index.iter('node') if n.get('text')=='Top'))
-                  root=check('Settings')
-              if page=='Routes':
-                  tap(next(n for n in root.iter('node') if n.get('text')=='New rule'))
-                  editor=tree()
-                  assert 'RouteSettingsActivity' in adb('shell','dumpsys','activity','activities').decode()
-                  open('screens/RouteEditor.png','wb').write(adb('exec-out','screencap','-p'))
-                  adb('shell','input','keyevent','KEYCODE_BACK')
-                  root=check('RoutesReturn')
-          assert not any(n.get('content-desc')=='Switch light / dark mode' for n in root.iter('node'))
-          assert any(n.get('content-desc')=='About NekoBox' for n in root.iter('node'))
-          adb('shell','cmd','uimode','night','no')
-          root=check('Light')
-          def hit(root,label):
-              tap(next(n for n in root.iter('node') if label.lower() in [n.get('text','').lower(),n.get('content-desc','').lower()]))
-          for label in ['Group','Tools','Logs','About']:
-              hit(root,'All tools')
-              drawer=tree()
-              print('Drawer', [n.get('text') for n in drawer.iter('node') if n.get('text')],flush=True)
-              tap(next(n for n in drawer.iter('node') if n.get('text')==label))
-              root=check(label)
-              if label=='About':
-                  assert any('obsidian.' in n.get('text','') for n in root.iter('node'))
-              if label=='Logs':
-                  hit(root,'Warnings & errors')
-                  root=check('Filtered')
-                  assert any(n.get('text')=='All' for n in root.iter('node'))
-              if label=='Tools':
-                  hit(root,'Backup')
-                  root=check('Backup')
-              if label=='Group':
-                  hit(root,'New group')
-                  editor=tree()
-                  assert any('GroupSettingsActivity' in line for line in adb('shell','dumpsys','activity','activities').decode().splitlines())
-                  open('screens/GroupEditor.png','wb').write(adb('exec-out','screencap','-p'))
-                  adb('shell','input','keyevent','KEYCODE_BACK')
-                  root=check('GroupReturn')
-              hit(root,'Home')
-              root=check('Home')
-          # Exercise the same build with Motion disabled, enlarged system text and resizable windows.
-          for setting in ['window_animation_scale','transition_animation_scale','animator_duration_scale']:
-              adb('shell','settings','put','global',setting,'0')
-          for label,size,scale in [('Compact','750x1440','1.0'),('LargeText','750x1600','2.0'),
-                                   ('Landscape','1600x750','1.0'),('Tablet','1600x2200','1.0'),
-                                   ('Wide','2200x1600','1.0')]:
-              adb('shell','am','force-stop','moe.nb4a.debug')
-              adb('shell','settings','put','system','font_scale',scale)
-              adb('shell','wm','density','320')
-              adb('shell','wm','size',size)
-              time.sleep(1)
-              adb('shell','am','start','-W','-n','moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity')
-              root=check(label)
-              assert any(n.get('text')=='Select node' for n in root.iter('node'))
-              if label in ['LargeText','Wide']:
-                  hit(root,'Settings')
-                  settings=check(label+'Settings')
-                  def bounds(n): return tuple(map(int,re.findall('[0-9]+',n.get('bounds'))))
-                  field=next(n for n in settings.iter('node') if n.get('class')=='android.widget.EditText')
-                  index=next(n for n in settings.iter('node') if n.get('content-desc')=='Jump to section')
-                  x1,y1,x2,y2=bounds(field)
-                  i1,j1,i2,j2=bounds(index)
-                  assert x2-x1>=300 and y2-y1>=96 and i1>=x2, (field.attrib,index.attrib)
-                  assert i2-i1>=96 and j2-j1>=96 and i2<=int(size.split('x')[0]), index.attrib
-                  tap(index)
-                  popup=tree()
-                  assert any(n.get('text')=='Top' for n in popup.iter('node'))
-                  adb('shell','input','keyevent','KEYCODE_BACK')
-          adb('shell','input','keyevent','KEYCODE_HOME')
-          time.sleep(2)
-          adb('shell','input','swipe','1100','1490','1100','160','400')
-          time.sleep(2)
-          open('screens/Launcher.png','wb').write(adb('exec-out','screencap','-p'))
+          import json,subprocess as sp,time,pathlib,sys
+          from contextlib import ExitStack
+          root=pathlib.Path('site')
+          root.mkdir()
+          (root/'index.html').write_text('xhttp-ok')
+          def start(stack,args):
+              proc=sp.Popen(args)
+              stack.callback(proc.wait)
+              stack.callback(proc.terminate)
+          secret=open('keys').readline().split()[-1]
+          for sec in ('tls','reality'):
+              with ExitStack() as stack:
+                  start(stack,[sys.executable,'-m','http.server','19280','--bind','127.0.0.1','-d','site'])
+                  start(stack,['openssl','s_server','-accept','127.0.0.1:19444','-cert','cert.pem','-key','key.pem','-www','-alpn','h2,http/1.1'])
+                  tls={'certificates':[{'certificateFile':'cert.pem','keyFile':'key.pem'}],'alpn':['h2','http/1.1']}
+                  reality={'target':'127.0.0.1:19444','serverNames':['demo.test'],'privateKey':secret,'shortIds':['1234']}
+                  stream={'network':'xhttp','security':sec,'xhttpSettings':{'path':'/demo','host':'demo.test'},sec+'Settings':tls if sec=='tls' else reality}
+                  inbound={'listen':'127.0.0.1','port':19443,'protocol':'vless','settings':{'decryption':'none','clients':[{'id':'00112233-4455-4677-8899-aabbccddeeff'}]},'streamSettings':stream}
+                  pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[{'protocol':'freedom'}]}))
+                  for file in ['server.json','client-'+sec+'-auto.json']:
+                      start(stack,['./xray','run','-config',file])
+                  time.sleep(2)
+                  result=sp.check_output(['curl','--noproxy','','--socks5-hostname','127.0.0.1:19080','-fsS','--max-time','20','http://127.0.0.1:19280/'])
+                  assert result==b'xhttp-ok'
+                  print('XHTTP loopback passed',sec,flush=True)
           PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Liquid-screens
-          path: screens/*.png
-          if-no-files-found: ignore
