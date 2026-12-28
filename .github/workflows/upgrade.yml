@@ -61,6 +61,15 @@ jobs:
           java -cp .:json.jar Probe "$(awk '/PublicKey/{print $NF}' keys)"
           for cfg in client-*.json; do ./xray run -test -config "$cfg"; done
           openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 -subj /CN=demo.test -addext subjectAltName=DNS:demo.test
+          cat > origin.go <<'GO'
+          package main
+          import ("net/http";"log";"crypto/tls")
+          func main() {
+              srv:=http.Server{Addr:"127.0.0.1:19444",TLSConfig:&tls.Config{MinVersion:tls.VersionTLS13}}
+              log.Fatal(srv.ListenAndServeTLS("cert.pem","key.pem"))
+          }
+          GO
+          go build -o origin origin.go
           export SSL_CERT_FILE="$PWD/cert.pem"
           python3 - <<'PY'
           import json,subprocess as sp,time,pathlib,sys
@@ -76,7 +85,7 @@ jobs:
           for sec in ('tls','reality'):
               with ExitStack() as stack:
                   start(stack,[sys.executable,'-m','http.server','19280','--bind','127.0.0.1','-d','site'])
-                  start(stack,['openssl','s_server','-ign_eof','-accept','127.0.0.1:19444','-cert','cert.pem','-key','key.pem','-www','-alpn','h2,http/1.1'])
+                  if sec=='reality': start(stack,['./origin'])
                   tls={'certificates':[{'certificateFile':'cert.pem','keyFile':'key.pem'}],'alpn':['h2','http/1.1']}
                   reality={'target':'127.0.0.1:19444','serverNames':['demo.test'],'privateKey':secret,'shortIds':['1234']}
                   stream={'network':'xhttp','security':sec,'xhttpSettings':{'path':'/demo','host':'demo.test'},sec+'Settings':tls if sec=='tls' else reality}
