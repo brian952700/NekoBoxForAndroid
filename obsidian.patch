@@ -506,7 +506,7 @@ index effbc58..c03af92 100644
          }
  
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
-index f52d899..4126f65 100644
+index f52d899..885e816 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
 @@ -4,6 +4,7 @@ import android.os.Bundle
@@ -551,16 +551,30 @@ index f52d899..4126f65 100644
              val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")
  
              val localVersion = if (file.isFile) {
-@@ -228,7 +242,7 @@ class AssetsActivity : ThemedActivity() {
+@@ -228,7 +242,8 @@ class AssetsActivity : ThemedActivity() {
  
              binding.assetStatus.text = getString(R.string.route_asset_status, localVersion)
  
 -            binding.rulesUpdate.isInvisible = file.name !in assetNames
++            binding.subscriptionUpdateProgress.isInvisible = true
 +            binding.rulesUpdate.visibility = if (file.name in assetNames) View.VISIBLE else View.GONE
              binding.rulesUpdate.setOnClickListener {
                  updating.incrementAndGet()
                  layout.refreshLayout.isEnabled = false
-@@ -364,4 +378,4 @@ class AssetsActivity : ThemedActivity() {
+@@ -244,8 +259,10 @@ class AssetsActivity : ThemedActivity() {
+                     }
+ 
+                     onMainDispatcher {
+-                        binding.rulesUpdate.isInvisible = false
+-                        binding.subscriptionUpdateProgress.isInvisible = true
++                        if (this@AssetHolder.file == file) {
++                            binding.rulesUpdate.isInvisible = false
++                            binding.subscriptionUpdateProgress.isInvisible = true
++                        }
+                         if (updating.decrementAndGet() == 0) {
+                             layout.refreshLayout.isEnabled = true
+                         }
+@@ -364,4 +381,4 @@ class AssetsActivity : ThemedActivity() {
              )
          )
      }
@@ -568,7 +582,7 @@ index f52d899..4126f65 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..153f522 100644
+index 8fc502e..6674e77 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 @@ -172,6 +172,14 @@ class ConfigurationFragment @JvmOverloads constructor(
@@ -769,7 +783,7 @@ index 8fc502e..153f522 100644
  
                  profileName.text = proxyEntity.displayName()
 +                editButton.nameAction(R.string.edit, profileName.text)
-+                shareLayout.nameAction(R.string.share, profileName.text)
++                shareLayout.nameAction(R.string.obs_more_actions, profileName.text)
 +                removeButton.nameAction(R.string.delete, profileName.text)
                  profileType.text = proxyEntity.displayType()
 -                profileType.setTextColor(requireContext().getProtocolColor(proxyEntity.type))
@@ -864,7 +878,7 @@ index 8fc502e..153f522 100644
  
                              shareLayout.setOnClickListener {
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
-index 8a6160d..b99ff52 100644
+index 8a6160d..e516685 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 @@ -49,6 +49,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
@@ -885,7 +899,8 @@ index 8a6160d..b99ff52 100644
 +            itemView.setOnClickListener { optionsButton.performClick() }
  
              editButton.isGone = proxyGroup.ungrouped
-             updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
+-            updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
++            updateButton.isGone = proxyGroup.type != GroupType.SUBSCRIPTION
              groupName.text = proxyGroup.displayName()
 +            editButton.nameAction(R.string.edit, groupName.text)
 +            optionsButton.nameAction(R.string.group_settings, groupName.text)
@@ -909,6 +924,15 @@ index 8a6160d..b99ff52 100644
                  popup.setOnMenuItemClickListener(this)
                  popup.show()
              }
+@@ -437,7 +452,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+                 }
+ 
+                 subscriptionUpdateProgress.isVisible = false
+-                updateButton.isInvisible = proxyGroup.type != GroupType.SUBSCRIPTION
++                updateButton.isGone = proxyGroup.type != GroupType.SUBSCRIPTION
+                 editButton.isGone = proxyGroup.ungrouped
+             }
+ 
 @@ -546,4 +561,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          }
      }
@@ -1955,6 +1979,64 @@ index a54a941..199a626 100644
          binding.stats.changeState(state)
          if (liquidPage == R.id.nav_liquid) binding.fabProgress.hide()
          dashboard?.renderState(state)
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/NumberDialog.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/NumberDialog.kt
+new file mode 100644
+index 0000000..743baa3
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/NumberDialog.kt
+@@ -0,0 +1,52 @@
++package io.nekohasekai.sagernet.ui
++
++import android.content.Context
++import android.content.DialogInterface
++import android.text.InputType
++import android.view.inputmethod.EditorInfo
++import androidx.core.widget.addTextChangedListener
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
++import com.google.android.material.textfield.TextInputEditText
++import com.google.android.material.textfield.TextInputLayout
++import io.nekohasekai.sagernet.R
++
++/** Keep invalid input available for correction, including values too large for Int. */
++internal fun Context.editNumber(
++    label: Int, current: String, range: IntRange, message: Int, save: (Int) -> Unit
++) {
++    val dialogBuilder = MaterialAlertDialogBuilder(this)
++    val field = TextInputEditText(dialogBuilder.context).apply {
++        inputType = InputType.TYPE_CLASS_NUMBER
++        imeOptions = EditorInfo.IME_ACTION_DONE
++        minHeight = resources.getDimensionPixelSize(R.dimen.obs_target)
++        setSingleLine()
++        setText(current)
++        selectAll()
++    }
++    val box = TextInputLayout(dialogBuilder.context).apply {
++        val inset = resources.getDimensionPixelSize(R.dimen.obs_gutter)
++        setPadding(inset, inset, inset, inset)
++        hint = context.getString(label)
++        boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
++        addView(field, -1, -2)
++    }
++    val dialog = dialogBuilder.setView(box)
++        .setPositiveButton(android.R.string.ok, null)
++        .setNegativeButton(android.R.string.cancel, null)
++        .show()
++    val confirm = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
++    confirm.setOnClickListener {
++        val number = field.text?.toString()?.trim()?.toIntOrNull()
++        if (number == null || number !in range) {
++            box.error = getString(message)
++            field.requestFocus()
++        } else {
++            save(number)
++            dialog.dismiss()
++        }
++    }
++    field.addTextChangedListener { box.error = null }
++    field.setOnEditorActionListener { _, action, _ ->
++        action == EditorInfo.IME_ACTION_DONE && confirm.performClick()
++    }
++}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ObsidianPlot.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ObsidianPlot.kt
 new file mode 100644
 index 0000000..edcb925
@@ -2197,10 +2279,22 @@ index 99f6f64..1a7aa10 100644
      }
  
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
-index b0f6c44..c2168b3 100644
+index b0f6c44..2c26d03 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/SettingsPreferenceFragment.kt
-@@ -56,12 +56,7 @@ class SettingsPreferenceFragment : io.nekohasekai.sagernet.ui.IndexedPreferences
+@@ -4,11 +4,8 @@ import android.content.Intent
+ import android.os.Build
+ import android.os.Bundle
+ import android.view.View
+-import android.view.inputmethod.EditorInfo
+-import android.widget.EditText
+ import androidx.core.app.ActivityCompat
+ import androidx.preference.*
+-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import io.nekohasekai.sagernet.Key
+ import io.nekohasekai.sagernet.R
+ import io.nekohasekai.sagernet.SagerNet
+@@ -56,12 +53,7 @@ class SettingsPreferenceFragment : io.nekohasekai.sagernet.ui.IndexedPreferences
              true
          }
  
@@ -2214,6 +2308,34 @@ index b0f6c44..c2168b3 100644
          val mixedPort = findPreference<EditTextPreference>(Key.MIXED_PORT)!!
          val serviceMode = findPreference<Preference>(Key.SERVICE_MODE)!!
          val allowAccess = findPreference<Preference>(Key.ALLOW_ACCESS)!!
+@@ -92,22 +84,12 @@ class SettingsPreferenceFragment : io.nekohasekai.sagernet.ui.IndexedPreferences
+         logLevel.setOnLongClickListener {
+             if (context == null) return@setOnLongClickListener true
+ 
+-            val view = EditText(context).apply {
+-                inputType = EditorInfo.TYPE_CLASS_NUMBER
+-                var size = DataStore.logBufSize
+-                if (size == 0) size = 50
+-                setText(size.toString())
++            val size = DataStore.logBufSize.takeIf { it > 0 } ?: 50
++            requireContext().editNumber(R.string.obs_log_buffer, size.toString(),
++                1..Int.MAX_VALUE, R.string.obs_positive) {
++                DataStore.logBufSize = it
++                needRestart()
+             }
+-
+-            MaterialAlertDialogBuilder(requireContext()).setTitle("Log buffer size (kb)")
+-                .setView(view)
+-                .setPositiveButton(android.R.string.ok) { _, _ ->
+-                    DataStore.logBufSize = view.text.toString().toInt()
+-                    if (DataStore.logBufSize <= 0) DataStore.logBufSize = 50
+-                    needRestart()
+-                }
+-                .setNegativeButton(android.R.string.cancel, null)
+-                .show()
+             true
+         }
+ 
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt
 index c910e71..81c7d03 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/StunActivity.kt
@@ -2628,6 +2750,46 @@ index 5f50b1e..cba0792 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt b/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt
+index bf48c07..765a6a8 100644
+--- a/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt
++++ b/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt
+@@ -3,11 +3,9 @@ package moe.matsuri.nb4a.ui
+ import android.content.Context
+ import android.util.AttributeSet
+ import android.view.View
+-import android.view.inputmethod.EditorInfo
+-import android.widget.EditText
+ import androidx.preference.ListPreference
+ import androidx.preference.PreferenceViewHolder
+-import com.google.android.material.dialog.MaterialAlertDialogBuilder
++import io.nekohasekai.sagernet.ui.editNumber
+ import io.nekohasekai.sagernet.R
+ 
+ class MTUPreference
+@@ -26,20 +24,9 @@ class MTUPreference
+         super.onBindViewHolder(holder)
+         val itemView: View = holder.itemView
+         itemView.setOnLongClickListener {
+-            val view = EditText(context).apply {
+-                inputType = EditorInfo.TYPE_CLASS_NUMBER
+-                setText(preferenceDataStore?.getString(key, "") ?: "")
++            context.editNumber(R.string.mtu, value.orEmpty(), 1000..10000, R.string.obs_mtu_range) {
++                value = it.toString()
+             }
+-
+-            MaterialAlertDialogBuilder(context).setTitle("MTU")
+-                .setView(view)
+-                .setPositiveButton(android.R.string.ok) { _, _ ->
+-                    val mtu = view.text.toString().toInt()
+-                    if (mtu < 1000 || mtu > 10000) return@setPositiveButton
+-                    value = mtu.toString()
+-                }
+-                .setNegativeButton(android.R.string.cancel, null)
+-                .show()
+             true
+         }
+     }
 diff --git a/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt b/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt
 index 4f4f5d3..0d7d809 100644
 --- a/app/src/main/java/moe/matsuri/nb4a/ui/UrlTestPreference.kt
@@ -4853,7 +5015,7 @@ index 79d38a8..81de58c 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_group_item.xml b/app/src/main/res/layout/layout_group_item.xml
-index c78a303..eacd741 100644
+index c78a303..d5a0bd8 100644
 --- a/app/src/main/res/layout/layout_group_item.xml
 +++ b/app/src/main/res/layout/layout_group_item.xml
 @@ -6,10 +6,13 @@
@@ -4899,9 +5061,8 @@ index c78a303..eacd741 100644
                      android:textAppearance="?android:attr/textAppearanceMedium"
                      android:textColor="@color/liquid_ink"
 -                    android:textStyle="bold"
--                    tools:text="@string/group_name"
+                     tools:text="@string/group_name"
 -                    android:textSize="18sp"
-+                        tools:text="@string/group_name"
 +                    android:textSize="16sp"
                      android:fontFamily="sans-serif-medium"
                      android:ellipsize="end"
@@ -5444,7 +5605,7 @@ index 8784dfe..d7dec9a 100644
 -    </ScrollView>
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_loglevel_help.xml b/app/src/main/res/layout/layout_loglevel_help.xml
-index 567418e..a20f650 100644
+index 567418e..f549b8d 100644
 --- a/app/src/main/res/layout/layout_loglevel_help.xml
 +++ b/app/src/main/res/layout/layout_loglevel_help.xml
 @@ -8,5 +8,8 @@
@@ -5453,7 +5614,7 @@ index 567418e..a20f650 100644
      android:textAlignment="center"
 -    android:padding="16dp"
 -    android:background="@drawable/liquid_panel" />
-+    android:padding="18dp"
++    android:padding="@dimen/obs_gutter"
 +    android:background="@drawable/liquid_panel"
 +    android:textSize="14sp"
 +    android:lineSpacingExtra="4dp"
@@ -5718,7 +5879,7 @@ index 83fcc8d..d05eff4 100644
 \ No newline at end of file
 +</androidx.drawerlayout.widget.DrawerLayout>
 diff --git a/app/src/main/res/layout/layout_mtu_help.xml b/app/src/main/res/layout/layout_mtu_help.xml
-index 52e64d7..c8ceb69 100644
+index 52e64d7..9ee3b2b 100644
 --- a/app/src/main/res/layout/layout_mtu_help.xml
 +++ b/app/src/main/res/layout/layout_mtu_help.xml
 @@ -8,5 +8,8 @@
@@ -5727,7 +5888,7 @@ index 52e64d7..c8ceb69 100644
      android:textAlignment="center"
 -    android:padding="16dp"
 -    android:background="@drawable/liquid_panel" />
-+    android:padding="18dp"
++    android:padding="@dimen/obs_gutter"
 +    android:background="@drawable/liquid_panel"
 +    android:textSize="14sp"
 +    android:lineSpacingExtra="4dp"
@@ -5942,7 +6103,7 @@ index 58378f2..38bc10c 100644
                  android:typeface="monospace" />
          </com.google.android.material.textfield.TextInputLayout>
 diff --git a/app/src/main/res/layout/layout_profile.xml b/app/src/main/res/layout/layout_profile.xml
-index 498f983..a1e37ff 100644
+index 498f983..cc9dd12 100644
 --- a/app/src/main/res/layout/layout_profile.xml
 +++ b/app/src/main/res/layout/layout_profile.xml
 @@ -6,12 +6,15 @@
@@ -6033,7 +6194,7 @@ index 498f983..a1e37ff 100644
 +                        android:layout_height="wrap_content"
 +                        android:textAppearance="?android:attr/textAppearanceSmall"
 +                        android:textColor="@color/liquid_ink"
-+                                tools:text="@string/profile_name"
++                        tools:text="@string/profile_name"
 +                        android:textSize="16sp"
 +                        android:fontFamily="sans-serif-medium"
 +                        android:ellipsize="end"
@@ -6271,15 +6432,27 @@ index 07329f7..3316256 100644
 +    <TextView style="@style/ObsEmptyNodes" android:id="@+id/obs_empty_nodes" />
 +</FrameLayout>
 diff --git a/app/src/main/res/layout/layout_progress.xml b/app/src/main/res/layout/layout_progress.xml
-index 14c3a99..f43363b 100644
+index 14c3a99..adece74 100644
 --- a/app/src/main/res/layout/layout_progress.xml
 +++ b/app/src/main/res/layout/layout_progress.xml
-@@ -18,5 +18,5 @@
+@@ -7,7 +7,7 @@
+     android:layout_height="wrap_content"
+     android:gravity="center_vertical"
+     android:orientation="horizontal"
+-    android:padding="18dp"
++    android:padding="@dimen/obs_gutter"
+     android:background="@drawable/liquid_panel">
+     <com.google.android.material.progressindicator.CircularProgressIndicator
+         android:layout_width="wrap_content"
+@@ -16,7 +16,8 @@
+         app:indicatorColor="?selectedColorPrimary" />
+     <TextView
          android:id="@+id/content"
++        android:accessibilityLiveRegion="polite"
          android:layout_width="wrap_content"
          android:layout_height="wrap_content"
 -        android:layout_marginLeft="16dp" />
-+        android:layout_marginLeft="10dp" />
++        android:layout_marginStart="12dp" />
  </LinearLayout>
 diff --git a/app/src/main/res/layout/layout_progress_list.xml b/app/src/main/res/layout/layout_progress_list.xml
 index 06eed5e..f507153 100644
@@ -6400,7 +6573,7 @@ index 2205185..6fc18e1 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_route_item.xml b/app/src/main/res/layout/layout_route_item.xml
-index 506ee13..7eeb4d2 100644
+index 506ee13..672cff4 100644
 --- a/app/src/main/res/layout/layout_route_item.xml
 +++ b/app/src/main/res/layout/layout_route_item.xml
 @@ -6,10 +6,13 @@
@@ -6462,7 +6635,7 @@ index 506ee13..7eeb4d2 100644
 +                    android:layout_height="wrap_content"
 +                    android:textAppearance="?android:attr/textAppearanceSmall"
 +                    android:textColor="@color/liquid_ink"
-+                        tools:text="@string/profile_name"
++                    tools:text="@string/profile_name"
 +                    android:textSize="16sp"
 +                    android:fontFamily="sans-serif-medium"
 +                    android:ellipsize="end"
@@ -7035,6 +7208,19 @@ index 9938c75..bf4a60a 100644
 +    android:textSize="14sp"
 +    android:minHeight="@dimen/obs_target"
 +    android:textColor="@color/liquid_ink" />
+diff --git a/app/src/main/res/menu/add_profile_menu.xml b/app/src/main/res/menu/add_profile_menu.xml
+index ee99044..ca68144 100644
+--- a/app/src/main/res/menu/add_profile_menu.xml
++++ b/app/src/main/res/menu/add_profile_menu.xml
+@@ -83,7 +83,7 @@
+     <item
+         android:id="@+id/action_misc"
+         android:icon="@drawable/ic_baseline_more_vert_24"
+-        android:title=""
++        android:title="@string/obs_more_actions"
+         app:showAsAction="always">
+         <menu>
+             <item
 diff --git a/app/src/main/res/menu/main_drawer_menu.xml b/app/src/main/res/menu/main_drawer_menu.xml
 index ca78ed7..848fcb3 100644
 --- a/app/src/main/res/menu/main_drawer_menu.xml
@@ -7259,10 +7445,10 @@ index 0000000..c1e16dd
 +</resources>
 diff --git a/app/src/main/res/values-zh/obsidian.xml b/app/src/main/res/values-zh/obsidian.xml
 new file mode 100644
-index 0000000..7e43e78
+index 0000000..47e1fe2
 --- /dev/null
 +++ b/app/src/main/res/values-zh/obsidian.xml
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,21 @@
 +<resources>
 +    <string name="obs_find">搜索节点或协议</string>
 +    <string name="obs_lines">匹配行数</string>
@@ -7280,6 +7466,9 @@ index 0000000..7e43e78
 +    <string name="obs_move_up">上移</string>
 +    <string name="obs_move_down">下移</string>
 +    <string name="obs_more_actions">更多操作</string>
++    <string name="obs_log_buffer">日志缓冲区大小（KB）</string>
++    <string name="obs_mtu_range">请输入 1000 至 10000 之间的整数。</string>
++    <string name="obs_positive">请输入正整数。</string>
 +</resources>
 diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
 index 43e300e..2f54253 100644
@@ -7392,10 +7581,10 @@ index 0000000..00a4d4e
 +</resources>
 diff --git a/app/src/main/res/values/obsidian.xml b/app/src/main/res/values/obsidian.xml
 new file mode 100644
-index 0000000..ef93321
+index 0000000..4aadb57
 --- /dev/null
 +++ b/app/src/main/res/values/obsidian.xml
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,22 @@
 +<resources>
 +    <color name="obs_green">#066653</color>
 +    <string name="obs_find">Search nodes or protocols</string>
@@ -7414,6 +7603,9 @@ index 0000000..ef93321
 +    <string name="obs_move_up">Move up</string>
 +    <string name="obs_move_down">Move down</string>
 +    <string name="obs_more_actions">More actions</string>
++    <string name="obs_log_buffer">Log buffer size (KB)</string>
++    <string name="obs_mtu_range">Enter an integer from 1000 to 10000.</string>
++    <string name="obs_positive">Enter a positive integer.</string>
 +</resources>
 diff --git a/app/src/main/res/values/themes.xml b/app/src/main/res/values/themes.xml
 index 597cb26..fb84f1b 100644
