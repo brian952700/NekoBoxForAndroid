@@ -159,10 +159,26 @@ jobs:
               assert 'Nodes' in texts and 'Home' in texts, texts
               return root
           root=check('Home')
+          assert any(n.get('text')=='Select node' for n in root.iter('node'))
+          assert any(n.get('text')=='Scan QR' for n in root.iter('node'))
           for page in ['Nodes','Routes','Settings','Home']:
               tap(next(n for n in root.iter('node') if n.get('text')==page and n.get('clickable')=='true'))
               root=check(page)
               assert any(n.get('text')==page and n.get('selected')=='true' for n in root.iter('node'))
+              if page=='Settings':
+                  tap(next(n for n in root.iter('node') if n.get('content-desc')=='Jump to section'))
+                  index=tree()
+                  assert any(n.get('text')=='Top' for n in index.iter('node'))
+                  open('screens/Index.png','wb').write(adb('exec-out','screencap','-p'))
+                  tap(next(n for n in index.iter('node') if n.get('text')=='Top'))
+                  root=check('Settings')
+              if page=='Routes':
+                  tap(next(n for n in root.iter('node') if n.get('text')=='New rule'))
+                  editor=tree()
+                  assert 'RouteSettingsActivity' in adb('shell','dumpsys','activity','activities').decode()
+                  open('screens/RouteEditor.png','wb').write(adb('exec-out','screencap','-p'))
+                  adb('shell','input','keyevent','KEYCODE_BACK')
+                  root=check('RoutesReturn')
           assert not any(n.get('content-desc')=='Switch light / dark mode' for n in root.iter('node'))
           assert any(n.get('text')=='Obsidian' for n in root.iter('node'))
           adb('shell','cmd','uimode','night','no')
@@ -177,6 +193,10 @@ jobs:
               root=check(label)
               if label=='About':
                   assert any('obsidian.' in n.get('text','') for n in root.iter('node'))
+              if label=='Logs':
+                  hit(root,'Warnings & errors')
+                  root=check('Filtered')
+                  assert any(n.get('text')=='All' for n in root.iter('node'))
               if label=='Tools':
                   hit(root,'Backup')
                   root=check('Backup')
