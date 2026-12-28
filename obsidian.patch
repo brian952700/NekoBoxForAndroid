@@ -1,3 +1,65 @@
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt b/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt
+index 3dbc532..0881f20 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ktx/Dialogs.kt
+@@ -1,6 +1,5 @@
+ package io.nekohasekai.sagernet.ktx
+ 
+-import android.app.Activity
+ import android.content.Context
+ import androidx.appcompat.app.AlertDialog
+ import androidx.fragment.app.Fragment
+@@ -18,8 +17,8 @@ fun Fragment.alert(text: String) = requireContext().alert(text)
+ 
+ fun AlertDialog.tryToShow() {
+     try {
+-        val activity = context as Activity
+-        if (!activity.isFinishing) {
++        val activity = context.hostActivity() ?: return
++        if (!activity.isFinishing && !activity.isDestroyed) {
+             show()
+         }
+     } catch (e: Exception) {
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt b/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt
+index e6d5c01..bd74cc9 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/ktx/Layouts.kt
+@@ -1,11 +1,26 @@
+ package io.nekohasekai.sagernet.ktx
+ 
++import android.app.Activity
++import android.content.Context
++import android.content.ContextWrapper
+ import android.graphics.Rect
+ import androidx.recyclerview.widget.LinearLayoutManager
+ import androidx.recyclerview.widget.RecyclerView
+ import io.nekohasekai.sagernet.database.DataStore
+ import io.nekohasekai.sagernet.ui.MainActivity
+ 
++// Material 3 may insert theme overlays between a view and its lifecycle owner.
++internal fun Context.hostActivity(): Activity? {
++    var current: Context = this
++    while (current is ContextWrapper) {
++        if (current is Activity) return current
++        val base = current.baseContext ?: return null
++        if (base === current) return null
++        current = base
++    }
++    return null
++}
++
+ class FixedLinearLayoutManager(val recyclerView: RecyclerView) :
+     LinearLayoutManager(recyclerView.context, RecyclerView.VERTICAL, false) {
+ 
+@@ -28,7 +43,7 @@ class FixedLinearLayoutManager(val recyclerView: RecyclerView) :
+         // SagerNet Style
+         val scrollRange = super.scrollVerticallyBy(dx, recycler, state)
+         if (listenerDisabled) return scrollRange
+-        val activity = recyclerView.context as? MainActivity
++        val activity = recyclerView.context.hostActivity() as? MainActivity
+         if (activity == null) {
+             listenerDisabled = true
+             return scrollRange
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
 index f52d899..54256f2 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
@@ -1319,6 +1381,49 @@ index 59eaa0f..51bc9c9 100644
  
      fun applyNightTheme() {
          AppCompatDelegate.setDefaultNightMode(getNightMode())
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt b/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
+index b86659e..e344bbb 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
+@@ -1,6 +1,7 @@
+ package io.nekohasekai.sagernet.widget
+ 
+ import android.content.Context
++import io.nekohasekai.sagernet.ktx.hostActivity
+ import android.graphics.drawable.Drawable
+ import android.os.Build
+ import android.util.AttributeSet
+@@ -62,7 +63,7 @@ class ServiceButton @JvmOverloads constructor(
+     private val iconConnecting by lazy {
+         AnimatedState(R.drawable.ic_service_connecting) {
+             hideProgress()
+-            delayedAnimation = (context as LifecycleOwner).lifecycleScope.launchWhenStarted {
++            delayedAnimation = (context.hostActivity() as? LifecycleOwner)?.lifecycleScope?.launchWhenStarted {
+                 delay(context.resources.getInteger(android.R.integer.config_mediumAnimTime) + 1000L)
+                 isIndeterminate = true
+                 show()
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt b/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt
+index 2116c23..dbc5172 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt
+@@ -81,7 +81,7 @@ class StatsBar @JvmOverloads constructor(
+     }
+ 
+     fun changeState(state: BaseService.State) {
+-        val activity = context as MainActivity
++        val activity = context.hostActivity() as? MainActivity ?: return
+         fun postWhenStarted(what: () -> Unit) = activity.lifecycleScope.launch(Dispatchers.Main) {
+             delay(100L)
+             activity.whenStarted { what() }
+@@ -123,7 +123,7 @@ class StatsBar @JvmOverloads constructor(
+     }
+ 
+     fun testConnection() {
+-        val activity = context as MainActivity
++        val activity = context.hostActivity() as? MainActivity ?: return
+         isEnabled = false
+         setStatus(app.getText(R.string.connection_test_testing))
+         runOnDefaultDispatcher {
 diff --git a/app/src/main/res/color/navigation_icon.xml b/app/src/main/res/color/navigation_icon.xml
 index 99c3f94..53015b5 100644
 --- a/app/src/main/res/color/navigation_icon.xml
