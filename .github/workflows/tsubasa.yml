@@ -105,6 +105,7 @@ jobs:
               }
             }
           }
+          JAVA
           javac -cp json.jar -d . XHttp.java Probe.java
           ./xray x25519 > keys
           java -cp .:json.jar Probe "$(awk '/PublicKey/{print $NF}' keys)"
@@ -115,7 +116,7 @@ jobs:
           import json,subprocess as sp,time,pathlib,sys
           from contextlib import ExitStack
           root=pathlib.Path('site')
-          root.mkdir()
+          root.mkdir(exist_ok=True)
           (root/'index.html').write_text('xhttp-ok')
           def start(stack,args):
               proc=sp.Popen(args)
@@ -125,7 +126,7 @@ jobs:
           for sec in ('tls','reality'):
               with ExitStack() as stack:
                   start(stack,[sys.executable,'-m','http.server','19280','--bind','127.0.0.1','-d','site'])
-                  start(stack,['openssl','s_server','-accept','127.0.0.1:19444','-cert','cert.pem','-key','key.pem','-www','-alpn','h2,http/1.1'])
+                  start(stack,['openssl','s_server','-ign_eof','-accept','127.0.0.1:19444','-cert','cert.pem','-key','key.pem','-www','-alpn','h2,http/1.1'])
                   tls={'certificates':[{'certificateFile':'cert.pem','keyFile':'key.pem'}],'alpn':['h2','http/1.1']}
                   reality={'target':'127.0.0.1:19444','serverNames':['demo.test'],'privateKey':secret,'shortIds':['1234']}
                   stream={'network':'xhttp','security':sec,'xhttpSettings':{'path':'/demo','host':'demo.test'},sec+'Settings':tls if sec=='tls' else reality}
@@ -137,4 +138,8 @@ jobs:
                   result=sp.check_output(['curl','--noproxy','','--socks5-hostname','127.0.0.1:19080','-fsS','--max-time','20','http://127.0.0.1:19280/'])
                   assert result==b'xhttp-ok'
                   print('XHTTP loopback passed',sec,flush=True)
+          pathlib.Path('xhttp-ok').touch()
           PY
+          test -s client-reality-auto.json
+          test -f xhttp-ok
+
