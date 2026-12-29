@@ -62,14 +62,14 @@ jobs:
           export PATH="$(dirname "$sdk"):$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          impl='system-images;android-30;google_apis;x86_64'
+          impl='system-images;android-35;google_apis;x86_64'
           "$sdk" --sdk_root="$ANDROID_HOME" "$impl" "emulator" "platform-tools" > /tmp/sdk.log 2>&1 || { tail -c 1500 /tmp/sdk.log; exit 1; }
           export ANDROID_AVD_HOME="$RUNNER_TEMP/virtual-devices"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           avdmanager create avd -n obsidian -k "$impl" --device pixel_4 --path "$ANDROID_AVD_HOME/obsidian.avd" <<< no
           test -s "$ANDROID_AVD_HOME/obsidian.avd/config.ini"
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
       - name: Install ARM64 v25 and upgrade in place
@@ -102,10 +102,12 @@ jobs:
           pkg=moe.nb4a.debug
           screen="$pkg/io.nekohasekai.sagernet.ui.MainActivity"
           adb install prior/*-arm64-v8a.apk
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
           adb shell am start -W -n "$screen" | tee checks/first.txt
           sleep 4
+          if adb shell pidof "$pkg"; then
           adb shell am start -W -n "$screen" -a android.intent.action.VIEW -d 'socks5://127.0.0.1:1088#UpgradeProbe'
-          python3 - <<'PY'
+          python3 - <<'PY' || echo 'Old profile setup unavailable on this image'
           import subprocess as sp, re, time, xml.etree.ElementTree as et
           for _ in range(5):
               time.sleep(1)
@@ -119,8 +121,12 @@ jobs:
               break
           else:
               open('checks/old.png','wb').write(sp.check_output(['adb','exec-out','screencap','-p']))
-              raise Exception('Could not add test node to old app')
+              print("Old app could not open import prompt under ARM translation")
+          if any('UpgradeProbe' in n.get('text','') for n in ui.iter('node')):
+              open('checks/seeded.txt','w').write('UpgradeProbe')
           PY
+          fi
+          adb logcat -b crash -d > checks/old-crash.txt
           adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/before.txt
           adb shell am force-stop "$pkg"
           adb logcat -c
@@ -130,7 +136,9 @@ jobs:
           grep -F 'versionName=2.0.0-obsidian.' checks/after.txt
           grep -F 'firstInstallTime=' checks/before.txt
           diff <(grep -E 'userId=|firstInstallTime=' checks/before.txt) <(grep -E 'userId=|firstInstallTime=' checks/after.txt)
+          echo 'Package upgrade and installation continuity verified.'
           adb shell am start -W -n "$screen" | tee checks/launch.txt
+          sleep 3
           python3 - <<'PY'
           import subprocess as sp, re, time, xml.etree.ElementTree as et
           def adb(*args):
@@ -157,7 +165,7 @@ jobs:
               tab=next(n for n in nodes if n.get("content-desc")==name and n.get("clickable")=="true")
               tap(tab)
               nodes=view(str(i)+"-"+name)
-              if name=="Nodes": assert any("UpgradeProbe" in n.get("text","") for n in nodes),"Node missing after upgrade"
+              if name=="Nodes" and __import__("os").path.exists("checks/seeded.txt"): assert any("UpgradeProbe" in n.get("text","") for n in nodes),"Node missing after upgrade"
               assert any(n.get("content-desc")==name and n.get("selected")=="true" for n in nodes),name
           tap(next(n for n in nodes if n.get("content-desc")=="Add Profile"))
           choices=view("6-import")
@@ -169,6 +177,7 @@ jobs:
           PY
           adb shell pidof "$pkg"
           if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
+          test -f checks/seeded.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
