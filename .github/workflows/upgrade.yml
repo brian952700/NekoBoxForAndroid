@@ -70,13 +70,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir checks
-          export ANDROID_SERIAL=emulator-5554
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -list-avds
+          emulator -accel-check
+          df -h /home
+          adb version
           adb start-server
-          emulator -avd obsidian -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect -no-metrics -camera-back none -memory 3072 -cores 2 > /tmp/emulator.log 2>&1 &
-          trap 'adb logcat -b crash -d > checks/crash.txt 2>/dev/null || true; tail -n 40 checks/crash.txt; tail -n 10 /tmp/emulator.log; adb emu kill || true' EXIT
-          timeout 100 adb wait-for-device
+          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 > /tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -n 30 /tmp/emulator.log; timeout 6 adb logcat -b crash -d > checks/crash.txt 2>/dev/null || true; tail -n 50 checks/crash.txt; timeout 5 adb emu kill || true' EXIT
+          sleep 5
+          adb devices
+          kill -0 "$pid"
+          grep -Ei 'Error|FATAL|WARN|Acceleration' /tmp/emulator.log | tail -n 16 || true
           for i in {1..100}; do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            kill -0 "$pid"
+            if [[ "$(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            if (( i % 8 == 0 )); then adb devices; tail -n 3 /tmp/emulator.log; fi
             sleep 2
           done
           adb shell getprop ro.product.cpu.abilist | tee checks/abi.txt
