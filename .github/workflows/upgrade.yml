@@ -83,7 +83,9 @@ jobs:
           df -h /home
           adb version
           adb start-server
-          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 > /tmp/emulator.log 2>&1 &
+          # The x86 guest's AT_HWCAP bit 11 is SEP, not arm64 HWCAP_CPUID.
+          # Prevent arm64 code under the Android native bridge from assuming ID register access.
+          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 -qemu -cpu host,-sep > /tmp/emulator.log 2>&1 &
           pid=$!
           trap 'tail -n 30 /tmp/emulator.log; timeout 6 adb logcat -b crash -d > checks/crash.txt 2>/dev/null || true; tail -n 50 checks/crash.txt; timeout 5 adb emu kill || true' EXIT
           sleep 5
@@ -99,6 +101,8 @@ jobs:
           adb shell getprop ro.product.cpu.abilist | tee checks/abi.txt
           grep -q arm64-v8a checks/abi.txt
           adb shell input keyevent 82
+          adb shell cat /proc/cpuinfo | head -n 24 || true
+          sleep 5
           pkg=moe.nb4a.debug
           screen="$pkg/io.nekohasekai.sagernet.ui.MainActivity"
           adb install prior/*-arm64-v8a.apk
@@ -127,6 +131,7 @@ jobs:
           PY
           fi
           adb logcat -b crash -d > checks/old-crash.txt
+          adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-old.txt
           adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/before.txt
           adb shell am force-stop "$pkg"
           adb logcat -c
@@ -136,6 +141,9 @@ jobs:
           grep -F 'versionName=2.0.0-obsidian.' checks/after.txt
           grep -F 'firstInstallTime=' checks/before.txt
           diff <(grep -E 'userId=|firstInstallTime=' checks/before.txt) <(grep -E 'userId=|firstInstallTime=' checks/after.txt)
+          adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-new.txt
+          grep -F 'moe.nb4a.debug' checks/uid-new.txt
+          diff checks/uid-old.txt checks/uid-new.txt
           echo 'Package upgrade and installation continuity verified.'
           adb shell am start -W -n "$screen" | tee checks/launch.txt
           sleep 3
