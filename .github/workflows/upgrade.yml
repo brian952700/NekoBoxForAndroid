@@ -64,7 +64,13 @@ jobs:
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           impl='system-images;android-30;google_apis;x86_64'
           "$sdk" --sdk_root="$ANDROID_HOME" "$impl" "emulator" "platform-tools" > /tmp/sdk.log 2>&1 || { tail -c 1500 /tmp/sdk.log; exit 1; }
-          avdmanager create avd -n obsidian -k "$impl" --device pixel_4 <<< no
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/virtual-devices"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          avdmanager create avd -n obsidian -k "$impl" --device pixel_4 --path "$ANDROID_AVD_HOME/obsidian.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/obsidian.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-30\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
       - name: Install ARM64 v25 and upgrade in place
         run: |
@@ -72,7 +78,7 @@ jobs:
           mkdir checks
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          emulator -list-avds
+          emulator -list-avds | grep -Fx obsidian
           emulator -accel-check
           df -h /home
           adb version
