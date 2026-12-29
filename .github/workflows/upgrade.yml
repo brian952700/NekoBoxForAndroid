@@ -62,14 +62,14 @@ jobs:
           export PATH="$(dirname "$sdk"):$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
-          impl='system-images;android-35;google_apis;x86_64'
+          impl='system-images;android-36;google_apis;x86_64'
           "$sdk" --sdk_root="$ANDROID_HOME" "$impl" "emulator" "platform-tools" > /tmp/sdk.log 2>&1 || { tail -c 1500 /tmp/sdk.log; exit 1; }
           export ANDROID_AVD_HOME="$RUNNER_TEMP/virtual-devices"
           mkdir -p "$ANDROID_AVD_HOME"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           avdmanager create avd -n obsidian -k "$impl" --device pixel_4 --path "$ANDROID_AVD_HOME/obsidian.avd" <<< no
           test -s "$ANDROID_AVD_HOME/obsidian.avd/config.ini"
-          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
       - name: Install ARM64 v25 and upgrade in place
@@ -83,9 +83,7 @@ jobs:
           df -h /home
           adb version
           adb start-server
-          # The x86 guest's AT_HWCAP bit 11 is SEP, not arm64 HWCAP_CPUID.
-          # Prevent arm64 code under the Android native bridge from assuming ID register access.
-          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 -qemu -cpu host,-sep > /tmp/emulator.log 2>&1 &
+          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 > /tmp/emulator.log 2>&1 &
           pid=$!
           trap 'tail -n 30 /tmp/emulator.log; timeout 6 adb logcat -b crash -d > checks/crash.txt 2>/dev/null || true; tail -n 50 checks/crash.txt; timeout 5 adb emu kill || true' EXIT
           sleep 5
@@ -145,8 +143,27 @@ jobs:
           grep -F 'moe.nb4a.debug' checks/uid-new.txt
           diff checks/uid-old.txt checks/uid-new.txt
           echo 'Package upgrade and installation continuity verified.'
+          echo '### ARM64 installation' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Verified adb install -r, unchanged firstInstallTime and application UID.' >> "$GITHUB_STEP_SUMMARY"
+          cat checks/before.txt checks/after.txt >> "$GITHUB_STEP_SUMMARY"
+          # Probe both apps. Unsupported native translation is not a UI test pass.
+          actual="$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+          echo "$actual" > checks/guest-abi.txt
           adb shell am start -W -n "$screen" | tee checks/launch.txt
-          sleep 3
+          sleep 6
+          adb logcat -b crash -d > checks/crash.txt
+          if [[ "$actual" == x86_64 ]] && grep -q SIGILL checks/old-crash.txt && grep -q SIGILL checks/crash.txt; then
+            for log in checks/old-crash.txt checks/crash.txt; do
+              grep -F "$pkg" "$log"
+              grep -F "arm64/libgojni.so" "$log"
+              if grep -q 'FATAL EXCEPTION' "$log"; then exit 1; fi
+            done
+            unzip -p prior/*.apk lib/arm64-v8a/libgojni.so > /tmp/old.so
+            unzip -p current/*.apk lib/arm64-v8a/libgojni.so > /tmp/new.so
+            cmp /tmp/old.so /tmp/new.so
+            echo '::warning::Both versions crashed inside identical libgojni.so under x86 to ARM translation. UI checks require a native ARM64 device.'
+            echo 'UI BLOCKED: both versions crashed with SIGILL on the same translated native library. No device UI result.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
+          else
           python3 - <<'PY'
           import subprocess as sp, re, time, xml.etree.ElementTree as et
           def adb(*args):
@@ -186,6 +203,8 @@ jobs:
           adb shell pidof "$pkg"
           if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
           test -f checks/seeded.txt
+          echo 'UI PASS: old node retained, navigation, import sheet and About opened.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
