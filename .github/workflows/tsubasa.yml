@@ -26,7 +26,7 @@ jobs:
           git apply --whitespace=error flow.patch
           git apply --whitespace=error obsidian.patch
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.0.0/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.1.0/" nb4a.properties
           bash yamabiko.sh
       - name: Build pinned Xray for Android ARM64
         run: |
@@ -73,7 +73,7 @@ jobs:
           for abi in arm64-v8a; do
             unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
             "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
-            grep -F "versionName='2.0.0'" "$RUNNER_TEMP/badging"
+            grep -F "versionName='2.1.0'" "$RUNNER_TEMP/badging"
             grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
             if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
             unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
