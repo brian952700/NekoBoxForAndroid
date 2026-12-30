@@ -4942,7 +4942,7 @@ index 563a222..30b6b92 100644
          }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/UpdateActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdateActivity.kt
 new file mode 100644
-index 0000000..8917bfb
+index 0000000..8962921
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdateActivity.kt
 @@ -0,0 +1,184 @@
@@ -5122,7 +5122,7 @@ index 0000000..8917bfb
 +            UpdateStep.FAILED -> show(getString(R.string.up_problem), getString(s.message), R.string.up_retry, R.drawable.n_app_update)
 +            else -> Unit
 +        }
-+        val release = a?.takeUnless { ReleaseVersion.newer(BuildConfig.VERSION_NAME, it.version) }
++        val release = a?.takeIf { ReleaseVersion.newer(it.version, BuildConfig.VERSION_NAME) }
 +        updateHeading.text = getString(R.string.up_notes) + "   ·   " + (release?.version ?: BuildConfig.VERSION_NAME)
 +        updateNotes.text = release?.notes?.ifBlank { getString(R.string.up_no_notes) }
 +            ?.replace(Regex("""\[([^]]+)]\([^)]+\)"""), "$1")
@@ -5132,10 +5132,10 @@ index 0000000..8917bfb
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/UpdateModel.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdateModel.kt
 new file mode 100644
-index 0000000..9ec0870
+index 0000000..8568d43
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdateModel.kt
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,241 @@
 +package io.nekohasekai.sagernet.ui
 +
 +import android.app.Application
@@ -5182,7 +5182,7 @@ index 0000000..9ec0870
 +            .callTimeout(10, TimeUnit.MINUTES).build()
 +    }
 +
-+    private suspend fun <T> read(url: String, consume: suspend (ResponseBody) -> T): T {
++    private suspend fun <T> read(url: String, consume: suspend (ResponseBody, String) -> T): T {
 +        val client = if (DataStore.serviceState.connected) {
 +            base.newBuilder().proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", DataStore.mixedPort))).build()
 +        } else base
@@ -5204,7 +5204,7 @@ index 0000000..9ec0870
 +                    } else {
 +                        if (result.code == 403 || result.code == 429) throw Problem(R.string.up_limit)
 +                        if (result.code != 200) throw Problem(R.string.up_network)
-+                        return consume(result.body ?: throw Problem(R.string.up_network))
++                        return consume(result.body ?: throw Problem(R.string.up_network), remote.toString())
 +                    }
 +                }
 +            } finally { request = null }
@@ -5212,20 +5212,41 @@ index 0000000..9ec0870
 +        throw Problem(R.string.up_source)
 +    }
 +
++    private suspend fun metadata(url: String, preview: Boolean) = read(url) { body, _ ->
++        val raw = ByteArrayOutputStream()
++        val buffer = ByteArray(16384)
++        val input = body.byteStream()
++        while (true) {
++            currentCoroutineContext().ensureActive()
++            val n = input.read(buffer)
++            if (n < 0) break
++            require(raw.size() + n <= 4 * 1024 * 1024)
++            raw.write(buffer, 0, n)
++        }
++        UpdatePolicy.select(raw.toString("UTF-8"), preview)
++    }
++
++    // Shared networks can exhaust the anonymous API quota. Resolve the repository's
++    // official Latest tag, then require an exact, digest-bearing manifest for that tag.
++    private suspend fun stableFallback(): ReleaseAsset? {
++        val tag = read(UpdatePolicy.LATEST) { _, url -> UpdatePolicy.stableTag(url) }
++        if (!ReleaseVersion.newer(tag, BuildConfig.VERSION_NAME)) return null
++        val asset = metadata(UpdatePolicy.manifest(tag), false) ?: throw Problem(R.string.up_source)
++        require(asset.version == tag.removePrefix("v"))
++        return asset
++    }
++
 +    fun check(preview: Boolean) {
 +        start(UpdateState(UpdateStep.CHECKING)) {
-+            val asset = read(UpdatePolicy.FEED) { body ->
-+                val raw = ByteArrayOutputStream()
-+                val buffer = ByteArray(16384)
-+                val input = body.byteStream()
-+                while (true) {
-+                    currentCoroutineContext().ensureActive()
-+                    val n = input.read(buffer)
-+                    if (n < 0) break
-+                    require(raw.size() + n <= 4 * 1024 * 1024)
-+                    raw.write(buffer, 0, n)
-+                }
-+                UpdatePolicy.select(raw.toString("UTF-8"), preview)
++            val asset = try {
++                metadata(UpdatePolicy.FEED, preview)
++            } catch (e: Problem) {
++                if (preview || e.text != R.string.up_limit && e.text != R.string.up_network) throw e
++                stableFallback()
++            } catch (e: java.io.IOException) {
++                currentCoroutineContext().ensureActive()
++                if (preview) throw e
++                stableFallback()
 +            }
 +            val update = asset != null && ReleaseVersion.newer(asset.version, BuildConfig.VERSION_NAME)
 +            folder.listFiles()?.filter { it.name != asset?.let { a -> file(a).name } &&
@@ -5244,7 +5265,7 @@ index 0000000..9ec0870
 +                if (folder.usableSpace < asset.size + 8388608) throw Problem(R.string.up_disk)
 +                val temp = File.createTempFile("transfer-", ".apk", folder)
 +                try {
-+                    read(asset.url) { body ->
++                    read(asset.url) { body, _ ->
 +                        if (body.contentLength() >= 0 && body.contentLength() != asset.size) throw Problem(R.string.up_hash_error)
 +                        val input = body.byteStream()
 +                        val buffer = ByteArray(65536)
@@ -5358,10 +5379,10 @@ index 0000000..9ec0870
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/UpdatePolicy.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdatePolicy.kt
 new file mode 100644
-index 0000000..6c3aa76
+index 0000000..979941a
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdatePolicy.kt
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,88 @@
 +package io.nekohasekai.sagernet.ui
 +
 +import org.json.JSONArray
@@ -5381,9 +5402,20 @@ index 0000000..6c3aa76
 +    private const val REPO = "brian952700/NekoBoxForAndroid"
 +    const val FEED = "https://api.github.com/repos/$REPO/releases?per_page=30"
 +    const val CERT = "df26e8593cc9ecfe30c9ecba962fe0dc6af279b9ce5307ba533fceff3128ffd8"
++    const val LATEST = "https://github.com/$REPO/releases/latest"
++    private const val TAG = "https://github.com/$REPO/releases/tag/"
 +    private const val BASE = "https://github.com/$REPO/releases/download/"
 +    private val digest = Regex("[0-9a-f]{64}")
 +    private val fileName = Regex("NekoBox-[A-Za-z0-9._-]+-arm64-v8a[.]apk")
++
++    fun stableTag(url: String): String {
++        require(url.startsWith(TAG))
++        return url.removePrefix(TAG).also {
++            require(it.matches(Regex("v?[0-9]+[.][0-9]+[.][0-9]+")))
++        }
++    }
++
++    fun manifest(tag: String) = "$BASE$tag/update.json"
 +
 +    fun select(json: String, preview: Boolean): ReleaseAsset? {
 +        val feed = JSONArray(json)
@@ -15940,10 +15972,10 @@ index 0000000..cef4161
 +}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt b/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt
 new file mode 100644
-index 0000000..acc8cad
+index 0000000..2c7245b
 --- /dev/null
 +++ b/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,78 @@
 +package io.nekohasekai.sagernet
 +
 +import io.nekohasekai.sagernet.ui.UpdatePolicy
@@ -15986,6 +16018,16 @@ index 0000000..acc8cad
 +        assertFalse(UpdatePolicy.trustedHost("github.com.example.invalid"))
 +        assertTrue(UpdatePolicy.trustedHost("release-assets.githubusercontent.com"))
 +    }
++    @Test fun validateStableFallback() {
++        val root = "https://github.com/brian952700/NekoBoxForAndroid/releases/"
++        val tag = UpdatePolicy.stableTag(root+"tag/v2.1.0")
++        assertEquals("v2.1.0",tag)
++        assertEquals(root+"download/v2.1.0/update.json",UpdatePolicy.manifest(tag))
++        for (url in listOf("https://example.invalid/tag/v2.1.0",root+"tag/preview",root+"tag/v1.0.0/other")) {
++            assertThrows(IllegalArgumentException::class.java) { UpdatePolicy.stableTag(url) }
++        }
++    }
++
 +    @Test fun rejectCorruptionAndTruncation() {
 +        val f = File.createTempFile("obsidian-", ".apk")
 +        try {
