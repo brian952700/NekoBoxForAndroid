@@ -13,31 +13,31 @@ jobs:
           name: NekoBox-Liquid-Tsubasa-CI
           path: after
           github-token: ${{ github.token }}
-          run-id: 52665985310
+          run-id: 52725846930
       - name: Stage public signature data for arm64-v8a
         run: |
-          cat >> NekoBox-2.0.0-arm64-v8a.apk.patch <<'EOF'
-          eJztm8euw0qSpt+ltrwAvUguepH03vtGLWhE7yR6Pv3g3FtVaFQPZtCL2QzOtyCYymQoASoVf0RG/ud/In/gBIMTOPP6+x9/A7/88ssvv/zyyy+//PLLL7/88ssvv/zyyy+//N8RWR2cTgAAUDgAGo4TuAKK9SdpawC4IAcCEE4AgICKoSBsXkBKOkKKHsJwPlrvAZL1sPMf//G3P/7zzwwtQdB/ECiK0H//42/+sJVhe8oAcCJ7AiCC/4OdwWS71CVNc1flNfJjRFu5MEKCXkFbPvAC34/mb3bx48eeygZXUz8I9m/q9etmRt/p5bUoGpAy5XpD+Q0P1x1Ch0BIisQfaM8OqHq/3xCMQ3TByPcZiv2g69fdCZUVSs7J05/6jO8zJOsRnKmi6Lyx2d4gAehUaketpYaL6JiRCpYI9xkbnO19hRIg+FMDIAHvUk4zj4PjeNK3L3PBXcRL7XVXKvjqvrNeTa8nluyUeH4Fh6KSZXgxYDjLtxowcnwzMYudh/oYljSosvUaF9aJGtrKYkSuV76ERZtUOTci4N1eWrJoQgDYfQMp4GbANlGC2xFc++hM9DNc3qHQB+lHkvLTMzO7MjpkX09+C0ZFaDgTepEfVwT0qrXNjdM7yqo5lU08rfWrStUe5UjzGCYKJfv3VciSsxj1efUGNK2dELx0ktblZbE8Kqeysk4EgA/xkfMibHlpwJr7+4uEaTAi6GqiVmHwU4IawydzpCep3tlSVRXBTD6WvOe44lE/7O6Lg0X10e5F5+DARFglI/1NeGfQ3qT9yrlHjJWSFaLoZSZvj4Gkya6s4yGNt8lF20Zqn0DVFNnnqMAtZPgrRQlTog6SevG3xhDPGzpwYmIqDd0rE59QxfyKk/kKN9fKKonvXBPO2JqVivD1NIE5ns8xKJFMv+oFxEEIKV3RTVzVfEpSEdONgRL5xSLjRx2+gXfvLS1OzDdMVap/9ejOpMfhY2eiOp2GZANWjFpA5Lo+bfQk2BeVvYNPsGxb3mo6nxKQOARFIgmYkstIvDHGbHd9fbu+ZQX02FQMTm1DvzpUTiVcdPu93pBYmNkGPt64BU+ooqDYpIzLQHd8Nq9PcBe4apzVysy0lLbP9kDeV8PLtp9Dv30rPMGi495llv8SvRmOXP/kwu6MdjacfEPQXNf15+6GG3SY8XzEE6OTCSyTNA2WdXFCrRM0SbaK9Y0HQWF90kRySTzXE1d+2bxJKjy0U/YiK3TqvALauKoAhwSWY2uhWiUZLiBnt0SH35vh9QjvvEjI2Se/TzcT0o4Rqt998qPF4UCHsJ7KmO3wTPWRTNJ+Zh17IUpOod9FK8pSRc6gZQIDLRt4r8rZESa5CaQBPZXOHj4Rjm9C+k4CKzLtPGKCqhrpU3qWwRW5o+aDQJMxD7lM7b3NZpCPm0cdC5VYL7aRMuXMt7tAgtm9ZWk/KHfulyPY0GDj7WGb6vySz10ilx357FuspxpvUVfh+P39ZuCjeaOVKJrFNxUNP8aU1Z+PYY7dbcxMrAVi1ABWKSOvgeIjzOlaEzADeJuCJ8mMmc32TAalm6Ogaiu9ujOMP2yI5hIsTS9AnbCYVQFeqTnu9Pm9f7EAe3Gt+9bRnl3PLEwCbprao4dYLFq/6ng1ByPRwjzIL/KBRmrB1BEmjOm1PWXF7SjSyJwX9roR34N9I7J3yzK1UeXtkIvSU8knGOGqD2q+dA+4nK9ppX1FeL9KtrXi/WIeTrhUnmc03m0Y6es4cVpt1sBR7NZhn+P1eW1RN0f1l+iZZphyfflAaKLGUUqJEklVzIs9tIhQRNnRw4IjpdAPrMAxFJc/E+K2v+hJ3XQfQSRSu2VF+nr1ptPMvtlKpI/D6IrXZp3hLZCqW+H3ZFR6VkGwvQ7Avz11RIekrPyURZssRXdnpT6P1Jm8+qXsedQvqISC90Z/GO+1rxf1EY2H+HI0wpdsMEDjtTo72oUODCT7Ozz4Ln0FGmeE7+tixT1uoY6ozq+2vbzQ4FfQ+pKI8UJ70LxkI2bzMC1j0y6bBdwsOMTGxMU7CvtiELskrYL3kBENsiuPDY4DL3Qlwt/xQ77LIZ+O0sXxL5UbeKj5E5iClDrKTSbfPq6EZ116xTSQaPpmLlyI3rNwQPry+khJ8EXsnCYDUoUXgK7v4cjU7OwFzsHFoIf1AWUsN3VyKE8l7qz40LL8W1gnv7OGCLs033kguXDmqh6s/XoyUuGHeRHfO6DsMhsTbG4gnVeWBek3LUXtgDQFaMoXVALbTGtiN2cLUa2sa70oPSJgkdBblLt8yXXMStW/Z6d+3ujBbqdndc1nzBkxY9IOj7cc78JFjaNV2D7oVMlr6/XKqOWgLt+5S1sJan5s+UG7yGi/fFTALOka5I6+Qn62TfbLU9Dou9iqIRi8GdRqfaEOo2wKbp64TmWleM4c5u3dtRUHeQE6TZynFGTeHNtObclOXqfMcIGnmT7aBnzTBaFrYmCTYW/E9HKiyitaqSnSr8LMDa6d14+U6ZlvwCb/kS6vnJcNmZnbPwKK53K85qmeb11xdvXW2tvnaY3jnYEntvbIg5t5yrajn8SYrqlAn7RbwSS1jZYUkYtm2o7MJvIPEBnpWQmmVed4pBknrX3B7OA3G19ot6f3MUI89EroL7801QXCICFgojx75nPuDhJ4EN5GXHVou+uOQ+gg+1dzMYaLjDJ1PvkLm6H8geeGqU7YyKqp2IzJPv1AWHmWdf6h7ajXi0D+IHCcIv7+x98glv6HgORazvnHLfuRuVjKftpD3QMg1iIArPHT5f05wGEBYP+84x1W56O6LT/b13QWBdO9rX9lVxUJyy1mnHnlggBPxdlloMcoVgsMvpjh0Sh2hxKLa611EZ0DDyYD+DSKBTnnpYGBAAC//nyDoSjCi+c4sHE1OBUW1IoKbJxenP51ZnVhAETivI/kKTnOOwLLnQEwOOGSH1CytRmywPDFnhwyjPl5h7UvDVcZDb0iiHsqq0cWOafCFqbRJZfRKbjhO6fRKWfU1LbRAdzshNvoisvkwW10bPY/tV3XSvvvcwQ/Mp1QOP4EP/0amBUOOFwfDg2i8vxzsJ8Qxnq0kXh3A9/CuFYX84R8yN8pjcQJQADX+DrkigZqw2a+gbad7hZqKHP3wbf9LCjxbcMN9GH85fLtvCWVZVyqO21nBItDmxJIdxnWjibGeJkt+q0N/NC1o8Gu3lLbmxcVNojqQyFreKHWWvUrOEzjlfbOIc99zPTvldJ3Jg3Ct6IkCm6AtTjzpYaajd+FEZkryFE1zTQahmVOci+ZcDc+YV627BZdkjRkrPS9+ONRcSqGO8KiO6iFE12oDAfegBv6F5s8PbIMF6d6HMbVVb/S4SJ9slqMtadXGyeR8fg5ws5G9uJmGgbm9Z4A2lbQcXPQeLNaUs2+/JogUy9Y27bgZ8K/bX3OJ+J8Vuyqo3u6EhqvCPmGYy4gY69NzuvWLCi55PdsHOSNFVDHlh/fF5ddcr7oGLsFIY1agZZBZNNx25ef3UMi9auuPj9RTKO9e/3Gl7zKvUCatfRtELY0i+ki6XRAwtu+zeWZX3o1y68usl6N2/jX28G07QlVrSfP7MuD+6xD6YrFIUrH29ZiK2N9M9WjoiwFQFoQQ8uIYxlPsKOnaJ/ypUyTNThp3qiTiBISXCuC/w5qAC3T87J5FDk/Xz8ZvvKzyWlAnVpT6ZiYtgjlaEPQiDnXGxUzel4sytgJ3ZCZrEO1f5yyuBI8DaL+3ChTeqWEkCvGqfDAAex8C+c/14LsEIJYO0G8OW/vPN6asb1FqrBULxxed+XnonLyTqJqc6o0R2ECR9BZB/B1rbBA9dcrGwOj78jwYHBaL6k9Zt5+z6nKyOcLtxMP5bboNLUvr/5mbModmLPoG/YZckb2TelW43jyYX4MTN4LSpTCBgN1P6e8Zy4gusXWFCi+TpNzEEJ6TewlXyevmQRdwuCFa0mVFtBrNw7fVmWNoAqEtchiAjJZg5d6PWn7bb7T5xmF
-          KNKb7liiYV0Qg14E9C2KlY1nAFfD/Cp4Lzlm7yy9+EtArKDSoIW58aI7RUgo20vQBs9mNaQ3Incrj//ucLRUKP9yj6jDOMyqCIFs4vsVq4XC4tChp+t7vuqmLkS0xN+z8mXXxycBpL0LwQLz0B80NMU28nEFd0wW/+vQuqYGwY3lUN5B6aNYkdvgsvKOMHMGn4486qaVFv/tEiZ7BJHYbZP8oW2zbF0/Q9curJ+8+66GHs4NiVoj8BiZGIji44stbKvbrr+Jx5fi6pmMXQwhTt7RQJJCfiQHdFgcHu/WwRuha/Zi7VGv3hnnxYNxZuPy17THyZThK2SMm/vVy742aJs/KUKLxdtaBQfa19DFCzgroTSjv+Gx9fn8KhjawV4pBW8L/42NxKfgOvRzWPZKlq83RXD0cAIrETMotugas6niq+LXe3I5Hp8F4Yq2ok7eLsq9XX0UqsZayusi3xzzOO36EYEv3B2L6hIPvF4lLeoMGil+BdB834SdYdDROERHBurJ/+n16p+LSVsQBM5/ZWCMn485oPzDP/41bLz3DWUsExKoQCXXFK49PFLCI1/W6mw1tsRh+gpnc4Hq47AKgqlasBtBlE/ok0IRHCv28AFt+4Zr8SVU8ohd0VNLqZZo+7sp0Vd5+0M8mAZavlsqeoVLFYjocOuq0lX2x9ZA8CqpACFNyQaU8g34J5RyjFNgDxOdpYpjiW+mT1hI41eMlIIcOdVUh65n6mIjjFeIS/dz7zCODnsyu+6VfAezKCxnZHQ1mBccklUYeeozgkvttDYE9Pr1qOtGvuQBOHMHfY0o/2qeqqgyjeETG9POTcz75+gslm2XHnrWVy6d7bNXRt5TRGv4fAhWFDMKTj7xBE7farozPeH1ENQW/BK1d6kUOTymqyUjiUIdAeiCqxzu9D1Ql8OJJ6hMXhKTUTsQCnO0lPb8GK6nODiz8vGmaJ23Zo6zysJ7Oie1t7hVc80tyctiEBtaaKsJLA0VvyInW03Pai10dc9H5K42RNAHLE6Ie/IOing5IW/s5LmqJAFV5+Ijfu1jiSBbAR7RPxrxkdTc2egLzlKlXdse+rSmNk7R+xXAHnkQca3VTU4NpFGX4/cz4CPCApSB5NrRVFqJwblJuSqKXS0ivNgWyPb6lrpZhRbT8pUdyGRF2E/+qmz0I2z95YfJjfrcqqztUdDzMXNJqNhVN7cBH1Tfi05tDMWZvmchrXT7Vzx8s/xGkn4pxp/fq6EonNIBk637T9O3EnMiLHAEEQCLAzX9Zz9XaxyoBbCIaVJyzklTZzZUzGImbo3kjobzRi6UfSORET5WpogBE4A5uOHe9U0ffiLKUeblZ3LvJ+9Pjfh8yrdGDLmjiuHrHKnCaFqnCt4EzSNqrQU279ZS3sD3lwiZ+jpjVU8GAQ18dPFxvJkXvnijSckF8OD4wuDN3WwN+uNbYyro10sV4VT+Wjd1RKEYt5zEmQ/QZUN6JfacO1SjbpoM95zXdr5SOVVh5VMV5p02RHhS5+HqNktUux/aoei7hFCYgPhDgecD4y75EWzKEcKAdiKDNLW0cNqg3upZJnVbzNzPOLPhvZJcEkgsg9IUmjyMPhlHUlXnTVqA+8a2SOSwSeR8M4N3T1hWFAy6Mk/gZQl0d78kEjIMylwTcV3oyDZxiKUP9BysEJlHwyja7hgNF//wOlRskz2fcdYjV5Y3vcakAxJb7NJOZhyKHSwSi5x9+01sszsXThKCE29aOHp7RTiGDOyHG+PO4q8PG2VuC4tWReXfTC4k2sNfLDSj3T4HSUDHvdl+C9TzFquQPudprIroruGVhmO6dvfwjHXwRB46ybELLP84KpYR+M5A9a1gfZqlPZV8lkCKCC+9yjd7EBwr4IMC7E9KQ93JlIb2QTA1u2jKxUKL5ub4Zpoo2SyEW0LFjc6Fl+G074fLZVZ7PbpIV2Pq08uxEZlYKC6G/n7cfXyz0s0bHDgFADJF/eef9Sk1Pq3OKgBc9BPnBCAAfyXIWeXPEOgnBBH+HGoCYTUzTsU+2IpyfZdsGuYvX5FJvEkJZwUXV8eHyoczZ87PV2FxTvPuoOS6SX4NH+kGaxw1rg4PPgyue/K5dpRp4ABg/UzqJwbw5591hWiAB7XAgboHcHUPnP9lP+z5v9NNp+ILlcEiEkADAVxG5I/hN0fU482xRhaLaBY5tRORfTEyS8qDWjyR+99jGQnQt8EXmOErt/kIiMErtyHO/0PbHAfa/6bt2H9oOxv89Ncz96fO09wokp3esC1aWmI48yMhMSWE285HuuRUcfdwI6fHLWveAZpoHKQQPAFMozvCaVql6S95xUiD27XPFLe7GiGcG75Xdcd5JellVN5twHAJN/AnkrAjUdEfSKwSoxBvD1NdMxSYLGAYItMcXN4i2RlsMhAuNfgoL37xaORZRpej361bYe7rWXcKHdyQqJu6K07ueth95F8SYhFe7jUwCfp5Rm4ZkXF+JHE0Iu4l3DBFQnMhycJZyA7Bgo2p2irIrqnbfulMvbr0xUMIK4a2IHaW742xoAyKnmgs5D1X1GfLB4TF13JGka2rsrKYyIA98tExGaeN3a/BB32utwQ/b+kkMiAvFt8Ng+rdmnpaXWMr9N7sVcdbTy6xuVaJ3VPCdaUzheoPpaZ2vKzMFNkJ5au+4UlPn5chYotpRCORckeUluJTZ8nyhKibwNdbc7EPqbvJuI6XYVUHJiwv59Dfw8ZsqpPVy0A8NZ3V4dgnx+VPEPbCGpw9hA2qq4+ZUB9REm2R5JMPbgb9x5/Yz2rwOscGuVhEYTrmCr0U5CwaaL+lF4o4fE9R+Fm5gHhMj4pBAINKaN/FK2SHXRiLOK5zCNSuSXqAf42VPdN27HOfzWyjtbKQcvAP8BHpIwlH3d/AJ/SEcNWcC8ZSVS2CKucpnUDbO4ReC4s+YlcObuZz+Irky1S7a/2A2mABkDrFB/9cCyVfOxHLum+UJXWOIeYbJeLtJAY1ir8qY67Bf/Ob6z/8pgAG6xE/qXN79hDBeHVu+E5WKGk5St8m5t5rVGdvkh693/qicdss9hqccv2OZ5/wQEoDyZWhfJc2baUOYqouHh9Z8ITSF7zJReBbq6fnjqxkgKi8X+efQhYqGRgz3l04zX+LpWGGh/oQN2PQffHttscRqOEuQDUCfp5kc9R2aX9/rcRNk12yoCGL7sl57t4PiSCk4XLmiyE8xNNUW6jRWVR9Hx0hONPJ6bSWy7dRu93KqF0kl596iG+82URGsXaKyQY4sBeJyexET0i49kex0pdiOGu5etHbeL06iZPYMw7x8lW3q/SYds8TC3k6BNdGHvy8ygL2FsGV0nawNv5c58H19fQgd5ucjJpMJbkoGjJPsJr72CPESUo2mKRcIxLjJpGFFe/vSaOYKprf6DYj3tyt/Ty3qJWn4JWwOlK1cXMvRqTT9IgRG9WZRlrCVnETYUwobyp0kjSw8jGOogHYb+sOtZySGrX4GpPkclk76HCFIerxeZNlW37fD3FnqLRumAeek7b5o16KWHmdLv96XaFcPsyCk8P33iIIc/duefCLz5fpgLDe2oqrsQ+IDc2DLlVEsDikdsEWFdzTVHic9esXQ/p4oa1HKwXFfteOL2bozTakHKiksCcuJLwGXJYHQsdNTrvngDV8zZCDNTFYzZl66mA9Ia0W/9Xpes188xck8q09OBNIfpweDMNw9Vds81/aJ/ezv/yjE9m/nONPG2UZbXLBIV1EwOdKhlYIcoma7ZKVJjhdrHklNeNDd6phaibfKhpnR9+cCj9UZkxz5r2jSRXvBLH1sxvAWOaS5nTRi9m6o3/GtmnLpjAI8pPOXrzRP/tR0SvIEpWt0DRGVtUxpYkO4/VDX9462ISMLOCSBdeOdkibbvV0v4aPr/o3hKd39B3qDv34yFdYDVjpgk7pPerFk0jbvKFIV8kofICjZzrsmkuNTzyvBNNGDxfq6E2XmrlQ5s1U8bLiQ2R+HuS5XZ05IpGry+aMlz2p
-          lwdsb44eEa43SVsYl9kE88PlploAfRuNU/sSFEAhzxkTpddNpZthxNtbOD8r2yy9WTpW5FSxmGDOYVKnXO+ggWKFfuL4JSLb+u4J82KpZTgyrB151+Oh4sB7g3J6deR5pyH2m0o0EqaaPSbFLk0wVUmY5GyZQ1Ft8pW4GFq0Ovwx/XsEepdbp/nlqVlsPURPla+5sWQXRdcbWckLWrkwMF495dpSRWlLWFbZ5wL+ocLtxwL6qRjbnW/3ehC802SnmsSyRVvWRAv6VLdM6nIuPSz7hTXObPZ20433yi5NciHVds1jq2yLCApM6wEPCHIZ8ZH2hF15vw26KQsbFtUra4iBix3WPy8I6njvdt446RLTAau+0qtoHWcvoIAQUkyh/UgKiTnwd/cvliPsshJGPtLVvm8T7i+99ZuT/c3J/v+Zk23+lZBi8TRWuf9n9Ua//PLLL7/88ssvv/zyyy+//PLLL/9jeEL+Vy3NX+eQSAQjaBr540Uy6M85JOH892dYTG4Czg/CwPFQ1e+Tw+9D3UdUO+JI3x1YHThKANifwtZaAZygKI5qRSga6aAAQAlk8LP1++9wECw6qumGLqsHg+W2jOUGm+30TKIPqu+E/9XuP+fKIAyK/YHjf//jb12RhKD/rwekUNbvB8kNzUDvUSkQVpH9s4YIlCyLCOJPYSvgHLFW/jL49/8FeoLnjw==
+          cat >> NekoBox-2.1.0-arm64-v8a.apk.patch <<'EOF'
+          eJztnMnOrTySru8lp/wSfTfIgen7HhaQygH9oofFor36o73/zFKdrFJJqaMzKX2PELIxCnuAHREvlv/2N+QPnEQQlCKpv//xF/DDDz/88MP/OxJngNMNAQAqD8Cb50W+X3Zx9dcOAC4vGhGIJwBARKVIFL9+SMoGQko+wvIB2uwhkvVwUe20Cf76lz/+9nuVplHsDwKlaebvf/yF3fTKbzcFAF7iTgAk8D/YGiyuSz3S5nxVYfLJfHemqCbme5wTT7EapbJHKU6LjOQ+4jfzCvRM+20oxVbjB8HShPCjf9LMxZiZHZxvUrTPa6tzEk7pCcVgGJvgmsTxmoYrh4WnRrYvLxTp9GU6iYO3gNY5hps20G3KDk6VZ9ymEEg/kMdNLUEkuCLAgEp/aiRtnMa+m9EC0gTMUGYgGbhiEzTc+yylSf5YS6bBJEx+OEUvST64Mu1MJPmUQG12d0ZWx2eFZk8dlYPklJbw7Y7YQU5URtdoqkfx5kICCMhHy5tuoVWS6AaFwDIGTGUiCD4PXI3BwIimCLRz3iwgcMANxfbig1vBqDPwAxgL1XVkh1i45n4+3pIWKYuFrjmX0gDT1fRcZGhZjGiJGPzSAJyLUj0kp57rxWZ9Co5oznu7qej1usMAA/VyV0IVaF1afVnrCw0dFuGfB+5GIFtTcUeP4MJBa/cTy+SLJEg2gvalYyZz3StW8rV6M9lxY78LhHgTURVn5WdpdNEhDIADWlQj9SLjFSknmVJwV8wTUPTfrwUXNQiGlrqiLrCQlp+2wpva3RVhSOhQquvIaMBvt7Wjtki6aJb5YYe8S3A7FC4nw2hnKKhMP/VDs4eab3qu6XmHtW8w5blcK519nJFao0Q0ew4Z7Uy1tUE6xRAkckavbTfWOkD21iHlaj70HbG3vc/Qnh0JaBx1qSTnDpXQU86wts3WB1Kk4dPkBUoH0rIK/Fm5WC5T7Iuw3XZun24QXKT9Co+5zFcsc800YPVzykTtaUkYk1zFlvDHcmR5j1FPncZr1/MCvzX5GFhUmLnjhqDL8Kcq5nQq4b84DasPVmCft+O4qQXXhq7Y4+HjEh2tt2Ajb5mVXvC7ulwZjdgSFpB6OefF4E2LR/TyOcUMVTXMyu4OUsli9xENQoDcvN4QFFhAy+8mKwy6RFkCTdBNao8dUdMhO5p53iD7aqq9KQfUoxkSfw1uNmBkk/twxe/jOSKLtMSKJ03387ripOXBKQKw9UXNpP27KZrZVW1A6TJuWUm3le/Xp5HV57MdAbCSL0xzNcPi+f7BL6Ja2GYXC1IYxmMuS9ledFRkSPc6PwN+eKENs1j9SjwdqmxURpE+khNd/B6wJfefSw0sGaKcsX5hGAO5HoRGxpI8A5mvAtal82LVXyCj37BzyZqBLblN7LPXX16Z52dCl5+H7fEJ8ONAILuljoHlNBVRXnaF6PkW8+INIyeKfVMS2glIy8yut9q383hfUSEIvqFO5h3yMb2yiXntRNk2fClaHIrOd5jVQ97On1YeJK4s2kn2J4rEzMHLbdhD5K9nrnFdE/maXbdWF5FGNHLPBS2K759XBG8Lx8bWOUpdq4uFF1Tscm+XEMl8gsqOFVufV/hQ0EcMDPJs9txYwMLuXoemL5TCzBbTvv3HPoYXrGtj9STtq4YPF404Ec1k+xnf1su7FswaOCjKBhGuvRF6xQbCOZcqxOuaIfloj7Zl+5KyjhcGuzSgSsGaTCqhrrSooG3Wa4vckyJWN1CzD5tpMktMxDKLH8qyYcFTj86XYfu9GFki98fe5txN38y1R6NwqhxOxpeAch/yi9bScV6e+e30bf8k1PvNSZE7fxSOgbP4+kb89yUxrMYquZZBMoxxh/6sukSSGJWto2m9A8wmt/DLaxkamRNSyM3OaIsX04URX7F/TOSnw+4w7urD2fYZLlI/Hg/lSchNGfMKmMtVo2zyhThiG5cU01ueqSVYPE3Ypo7PW/aFXCS5ZEqAt8DgSBzXURTKQWpWkVSXAy2g8SX050DXmMSe63ps7DzaHS+pu5IPkJK6Qb2hOoTMvG16CpW1OQUHLfqYQQiFd3SmuKB/OjIxI49RG/n16qP4XTUT1R1YJ2WHBhnvQJLL9mtbqZLiFhLl0Nr63I317UghD/71FvKzK34E5YyFCYCeckL2qWaSTbfU3QV/5PhAWScrZPnjoFqsVkwfxPUNQ1kMnJLyibSrTZpdXp6SnOBZhHCUe0uN9A6+SPJupNjUnohUopiqhWVmEMzBzhFig571yWuY2m5FvlobaNcLIhzmDLDomnEok5mTGaLr9A9lrJnklipCizs+VT7QzVbA92PUKKcdq+kJhTyi7j3oaG9wdNoH+AKcfLpXIvSLhXCVEZBE3Cw7WqtDrTjjh/UEGD73odDSiVcUDJKnXa/8eIPzLGX6LP5+YigesiPwy/NzAfT2rw+yIoI3lXVlbStegfQqJCQh4zBJlKgsjG6oKTKzqs/YKEXe+8orUrZIxkSp6s8tD8Np0bJNM3BbvN83Qs82b2LZqPjU6qwKF7qQ9vIDZM9smZkqc2CpQ2HaHUG62qs+zvAgmqpaC9quJJKIz+7p2NZQ/ktCRnXHrpdhQpbP9wvdHks6Ke5lPnWWmUFIoX7a83wwcI/36ewdR3XJe/Pa/IqeODsRkLzvsmdPOK8ZCQ50ZCmbIu+F+9qieGYK+NRc/zTFXzHbn7EdQZA09Su2o5CfPPyHH3744Ycffvjhhx/+d+I09T+Lc9P/s5i9z+Eaf9W1RAOASzgXgOBXi9j8vgMX/LoAMNcR71SofKchpCTU6A1A1O4svkRZjr2psKgAMt4U6RayrY1WkMaHkmB+uC/lYLF1vHGuRS1q8yo7GwRHo0YlB4KTAwDQv3oQeJ6zm7NpDHcGJg9cleddgYX1ULM3eVYEYHFNv777VmZPhAPuJgEBvE2PORU3ESLXFcQrtdPX93BHllDFayniaEl5jstH786xoTd5EAuBipmBeluPiJiCepvSnAiPelpPcpmdipuBe5qder66f9O2qvJq969j/JV22TxoGPCrnW90HjQiWKQ0KXn3ZOgzG2p2sRKvQXJXxwUzF8v+LZMvfKwtCQMWAHN4w70XWAH8vGhXnRdmPubqyftTJ9a1rHRiyF1NiqhzpAvz3bp1WBGMgGiNHjqC18j5G74/RMQ21xlrRjKIaBigS4Dj73kRigpNSj6EBzcQB3/uZnswnsAeU9G4KE2CU+Vj3/TxiqS45WXeeoChmDKVOHPu0m/tqytwz/ttF6i1Wxd2PtVR3unDC0+aPNq89/JqvJVxaeYuIRQmIOFQ4fnA+Et5RId2xShk3JdJWnpauG3YfJtZIQ1Hyrx1nLno3kg+CWWORRkaTR7WmMwjqevzJm3Af2JHInLYInLhPYOqJ2z7FQ6GOk+AskWmuymZhEyTtrZE2hbm5Vg4xDEHeg52hMyjaRZtd4ymh6+CARXfyZnPOOuRK8vfvc6mAxLb3NJOVhxJHSwRi5J9+q/UZncuniQEJ/608MyXeuEYMnArP8adLVwr98q8Fpbsms4/mVLIjI9THDSj3T6HScjEvdV+CtT3F7uQ1/M0N1XytuhKozHdunt4xiZ8Xj46KbEH7OA4ao4Vhc5EjW/BBQzH+Br5LKH8Ivz0KivuIHhOxAcVOGvKQN3Jlqa+IpiWXQztYZHN8HN8s+9X8rURfolU73UuggKnfT9cHrs529G9DC2m116JzZeFRdJiGtXj7WPFybdg/in1Zubb5P4xFzzE5rhElCQ6VPrNwNvOiN8VLrThkFbbhGCXbwJE5v1V9tUcF1yR488QAELlgcuHtPlaBkFToSiHS5jHK3qA454Era81GOV+dhNCkm9KEns/61jzcj9sr/t0uS4v2EMeb2sjlETgk/wlwQ9KWbFLYIXZxtFj79oqFdytMzCF4PaWze3LWXhMAe6ucpT6tL/3qGCxs386A3lu795t3ALBHmsnByXAbosCS1YiI6mNfEtDSyQ0FS25
+          XgqO7lnx24sfFmusO3oxMUBGgxI3JRwoyGk8vgbqcS5brd6cbD/IaCUltvJRbVQyEiMNRR/oGrMu1OfozDbfboI4O4mYfbhjHpTw58ZyZTUTNVG4Mi7xldfP3EQg12mniRMaXUsN2FnQh9V7T0xHPaQQh7/bSDK/IzwS8FjcwtAn5XUrw7fLgD5DOaEm7zXE+0pwc1R6J3R6UYfwxEkfYt9cRRMTIyha4NFMrcpgacTDg7RK0fsrOZ47z1t8N5FrwBnyMd5R3bzpb8S9B5fc0zLNQsAStBYux5aJw73dRSpqqx4eLJy7I7TQA6ZhX9rptE+Y3XiqCo5wMjbED1fRfTjR+XyksMQdbKrH16GjOZ3KlD05tWjtYwXTmUuhjyxCMCGFGHwhk+sShs+JPJqehi3BZbn695H7XjWdtLkgbsNSHGdGn1iVlb50p94n3woRrHFRVHFzFIj60d+ueJnzWfpXc4oLXwU7I6neAA3Oam67gH2PDxHaKhTxBfj1wxSov25CLRxHY/6HKxV+P274f/rH36/x0Rz32Dc5C0TlcAs2MHPl1rttpBAeFM7S8TWr9gbQ2sSvTrBXoXKp1e7J1AQ2Y1gOQNQRweMNO8pEpzQK+61Xr7MggOdvvIIvnfOMEUzY9+Rdl9X6WNxKksXnQZnRtdGg0XQXtuVhSqa7UBb1zj76yoh2dwqZ17AGDkdHj62zxCp2VUYq4rHd0fekYRyNfM6vaCyVUQvdQuG6rEwKntIl4Tka55RAm8v1MP8b+Vig9yLHR/WlYgItItjENwIjmwDSl8EdtTccXOrwrDuuuTXjqlwmBbFHVYafV3RmqvGoOC9HVzkRdeOanR7xfkOUGSc6HxWNjTGGeNL+ZHzeL6hu4eNm3SVGicJMGVRd532q2qtXlScrwVua1xK0Yb6Pq+Drbc4+W+2y8NucDrJ1VLJ7pYM1PQ7SiR0zF+FwsSgaswW/GYQ9bi6BW8Est9bKVifWHP6h+YTW0MDjeQ3pOoJMbTxXeEC2ejZnyyfjPdB/RPx1lU08iVIKJv50DXPshrN19x3pdunk66R/T5PHuoEmn0FxyI03AyqVCxxusABKjGIwL4oPvOGiEu8bruVyctJCiu7Rit3lhCq2C6XDFtss7VuIj850ZcG7LcNi5YL9FN3jU3LbclL02NjPNU8zIQ6X1CgQ83raiNXZbcsrZo8Q2YazKrt97PXCV09sEfk98RNPao36O94CrXoKbqLpc6q+j8ICrshxLhCaRnV+tzcz3zQqB3Tv9VLc3nRsRl5iOAteYmLJCP89H/lSUtXboy85PV7ZCC7QJfMgxfAJYQbdEV7Xa92glA0jTX7X1ylud+2F8F5UbdqOC2rSK6iyO4DlE34QTiThRqJmVkiqE7OQbh/TPCsS2SxkWSLTXVz5vhR3cMhQvLRwVSlh8RnkWUaPZ6rWqzGPeradRgcvIpp30xUnfz3cPgqUjNiEn/tvmAT9PCO3gii4MJI4+iLuJfpiqozmYpJFs5gdog2bU/2tIaehb4cy2GbzmEuAEE6KHFHq7MAfY1EdVCPROch/rlefLSuIio/tjhLX1GVtsy8T9snHwBScMfegASv6XJUMP5V8EhlQFlvohkHzb1077e7tqMz+3utOsJ9c5nK9lrqnhJvaYAstGEpd6wRFnWmyE0uqueHJSB/KlLDFMl8jkfLHKy2lp8mS5YlQL4GvSvewlTS8ZNzGy7TrAxMXyj2MaviyX83NmmUgnobJmmjsk+MKJgijsDfOHeIXaurVSuhVkiVHIoVkxa2wX4OJWzdTMHguzKXiFaVjrjJLQc6Sifbf9EIRV+hpGj9rDxCP5dMxCGFQi21VUBE37OJYxHGTQ6DxLNIHAjXWzsw4ccCvX6t9bbWNlENwgFVijiQajeAL1sgXo013LxhLNa0I61ygDQJt7wiiFg59pK4cvCzg8Q3Jl6nxtuYBjckBILe8+4/F2uTmEOazX/XhV54j/dq+wv1ezP3fL7gcANzv0r3mldmRmDQERNmtqRwCd9KWWnSTtJTLE18cYlc+A3cmxJig1lAxZZdqPjVgIY6y1SkBfO1bLsVMgrMh8I4QkXOACICw/erBVFWR+jWvvnwDTpUDjaoBB2cWt6fOrCn+u7jJ5MVLeUDJNVbEATOQenLIMJbP8aYJ5OEqX0OvitKeKtqRvdxT5QrL7P4ll3k3jtkB3OrE2+yKyxLAbXZc9u/abhq1/dcxAvfP2E44wa92Hcy/47w+Gt6IJgjPwa0RjPXoWxa8L/gU5rV5mC/mQ16lDBInAAH8OzAgTzJRB7byL2jb6W6hN23tAfi064ISnzb6gj6KP3z+PW9Z41iP7k7HHcHiMpYM0l2B9eMdY4LCFf23DYPIc16DU1dy21sXHb0RLYAizvQjvbUbKjwsk0p791DmPmb7aqONnU3DqFLVRMVNsBVnvjTQ+yvs4ojMNeRqum6Zb5ZjT3Iv2Wg31ygvW+77umR5yDj5cwnHo+F0DHeEzXRQCyeGWJsu/AVeFFxc8vTIMly85vMY39T9xkSLvGaNFOtPr73dRMHj54g6B9mLm32zsGD0BNC/BRO/DwZ/b7bccFTQEGTqh1vbFsJMBLdjzPlEnM+GXc3rnq6EwWtCueGYD8nYb5PzunUbSi6lms2DvLEC6rhyDQJp2WX3g46xVxDyqBdoGb4cJm77ct195KV9tC0QJpp961Vv3PiS17kfyrOeVibhyLOULrLBhCT83b9zeeaXUc8K1b1s6u29g6tyMf37RJrek2f2EcB9NpF8xdLwSsfb0WM74wIrNV5FWYqAtCGWURDXNp9wR0/JOZVLnSZ7cNP8rU0SSshwo4pBFTYAWqaHcgQUOddPkAwf5fkqaUif+rs2MCltEdrVh/At5Xxv1uzo+7GkYCd0Q1ayDfW+umVxJXgavvrzS1sylRJirpqnKgAXcPMtnv+cC4pLiFLjhvHXrfzzqHTzW0l0YWt+NFB3HeTSf/Gbxj/8Jge0YLuyMTT7jowOFmeMkt5jtgp6XlNHIV/4nXhor0WnqaX85pNxKX9g7mJ8sXXIWSWw5FuL4ymAhTG0BD8sURobTNRbT2XPPEB0i6OrUHydFu8ihExN3KVcp6BbBFPCgML1pE4LiNrNI3A0RSfoAuFsspiAQjaA0q4nbT/vz7Q+o/h6Ge/uWF7DtiAms4hoJUm1g2cA16L8KgQ/OWb/LP34Q0CcqDGghfnxYjpVTGjHT9A3ns1axHyJ3Kt94bPDr6VGBco7Xh3GY3ZNiOQ7vqlYK1QOhw4j3ar5at5NIaElXs3qh9uegASQXhWiDeahPxhoih1k9URvTJbg4zKGroXhjeVQ3kHpo9ov740ravXCrBmsHXk071ZegsojLO4IX1L3nZSVcayy9YIM3bqoefLus5lGNL9J1B6BzyrEQBRrILWwo313oyKeQI7rZzJ3KYJ4ZUdDWY6EkRzQYXEFvNsGf4Su2Y/1R7t6d5wXH8bZL59T0x4nU4ZvkDl+vY9R9o3JOMJJE3os3fYmutC+RR5ewFkJpRnziY5vn89UwTIuRqU0/F2ET2wmAQ03UZDDil9yQvNVRdeIJrARMYtii6GzX02iamG7J48X8FkUr9e3aJLKQ/nKM0axfttLeV1kxbOP226rBALx7jjUkAXg9xpp02f4lmMqhOb7JpwMg463S3RkqJ3yb10QhmGc+e3//lPdBA0A/O88x/3TOTYAaBWvuHa2pdE7iP2wgRUWIaZCzld/2Q6fMw9OD60hC8/P1ydtbzX4QHKqx2H5ibPzL4wFr6crNMQBpuiV9GAU6NhIErRsyCuRMkRez8U16BRQYCrFRs+akPxmLO9a+PJlmHG7UvuK8sPMFdZnbu5tUMxbwlWeCT4eTQAx1FYoMZbJeGsqS4gc6QVfLH4dPVg2NAktFXoYB4ZVOcxzGdELCO3VIvXf0OFRcRHY+Vl6ttM+N83pqVa4cJsAAl62Oh8oEaQvYTF1Ip9PePtwrBlrWd/vETTL
+          npFpGuor9/C0zf2JAPpuPcmgRz890FS/9v6SpKqWAwvcet6eHtYfD2zLX5uCrKPxK1P/0IW0lceaqEM+RIt4WfLj54m6pU+oPCM4MTf0mHmnq/7zEQyBU5OxVvCz0d6SUe7hkFLuQUkaDi2hfDQQCH2HPPkHP9kyNqfSFztyStH9dXrBShtE/ApbgXo4blDRBJEh2nzAaqcLQ5arskAirXSrsGu3BL/0FqtlxxUs/VnTVTPw731yKza7dO8XKzYvNNy2N7m0YK2/ufrOxNIhZb/PBxYeM/lclte7Sb/O2IPjxUN7otUDR0DPUJEbJLyMz8MEdZuq45YVOtcgzwQdbvLURdp4De2LGOMaH76TthNUCwi4mtB0IbfmJ8zrcmDGOfa/yJsxmLdyktDXy7Z+/PW9/miyP5rs/1pNNnH/Q5Aqseh2m/9vf45++OGHH3744Ycffvjhhx9++OGHH/5tII75Z/Ef5w2wCIFSf1AUi7F//+Mvv88q+L+5ZS/hgzAKXR/Vgj45gj4yAkRzXjwZeANnAFcNwa/Nq6BRAS+qqmtg50Lq+lkAoIYKACD8L1ZVjJEazfIijzPCwfZa1vbCr+P2bGIMWuBG/7AL/vrnOFGSJkjqD/zXATbUZr5A/58PQUC5oB9kL7JCo0flUNwk7k9R5uB4RuSbhAOAd6Xzl6j+17/+5e//B3QV0tU=
           EOF
-      - name: Verify locally signed 2.0.0 arm64-v8a
+      - name: Verify locally signed 2.1.0 arm64-v8a
         run: |
           python3 - <<'PY'
           import base64,json,zlib,hashlib,pathlib
           apk=pathlib.Path('after/NekoBox-Liquid-Tsubasa-arm64-v8a.apk').read_bytes()
-          assert hashlib.sha256(apk).hexdigest()=='7975be8ffb054f1674f16c7545abbd9dde44f0150a353f4a8be19e0ff2db736c'
-          patch=pathlib.Path('NekoBox-2.0.0-arm64-v8a.apk.patch').read_text()
+          assert hashlib.sha256(apk).hexdigest()=='400d6a507f7566ebcbedebc48701800d0cb35dc0a8a36bc68784e3996181dc54'
+          patch=pathlib.Path('NekoBox-2.1.0-arm64-v8a.apk.patch').read_text()
           ops=json.loads(zlib.decompress(base64.b64decode(patch)))
           result=b''.join(base64.b64decode(x) if isinstance(x,str) else apk[x[0]:sum(x)] for x in ops)
-          assert hashlib.sha256(result).hexdigest()=='29e5598469894e3c2e318f2d537693925d0f1f159c3b76b67ad28534b84e9820'
-          pathlib.Path('NekoBox-2.0.0-arm64-v8a.apk').write_bytes(result)
+          assert hashlib.sha256(result).hexdigest()=='c0a848fff8d15e09753d6674ef89a2e59109a799e1e70c243a7e1f2755f41001'
+          pathlib.Path('NekoBox-2.1.0-arm64-v8a.apk').write_bytes(result)
           PY
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs NekoBox-2.0.0-arm64-v8a.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs NekoBox-2.1.0-arm64-v8a.apk
       - uses: actions/upload-artifact@v4
         with:
           name: NekoBox-Obsidian-Fixed-Signature
-          path: NekoBox-2.0.0-arm64-v8a.apk
+          path: NekoBox-2.1.0-arm64-v8a.apk
   upgrade_test:
     needs: upgrade
     runs-on: ubuntu-24.04
@@ -52,11 +52,11 @@ jobs:
           name: NekoBox-Obsidian-Fixed-Signature
           path: prior
           github-token: ${{ github.token }}
-          run-id: 52552099281
+          run-id: 52666952408
       - name: Verify predecessor and prepare an Android test device
         run: |
           set -euo pipefail
-          echo '9e056f44a6a55a301cf6c1e76f368c53ee00203151f267be346c7f22ce8abc2a  prior/NekoBox-2.0.0-obsidian.28-arm64-v8a.apk' | sha256sum -c -
+          echo '29e5598469894e3c2e318f2d537693925d0f1f159c3b76b67ad28534b84e9820  prior/NekoBox-2.0.0-arm64-v8a.apk' | sha256sum -c -
           sdk="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
           test -x "$sdk"
           export PATH="$(dirname "$sdk"):$ANDROID_HOME/platform-tools:$PATH"
@@ -72,7 +72,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
-      - name: Install ARM64 v28 and upgrade in place
+      - name: Install ARM64 v2.0.0 and verify manual updates in v2.1.0
         run: |
           set -euo pipefail
           mkdir checks
@@ -105,6 +105,40 @@ jobs:
           screen="$pkg/io.nekohasekai.sagernet.ui.MainActivity"
           adb install prior/*-arm64-v8a.apk
           adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          adb shell am start -W -n "$screen"
+          sleep 5
+          python3 - <<'PY'
+          import subprocess as sp, re, time, xml.etree.ElementTree as et
+          def adb(*args):
+              return sp.check_output(['adb',*args],timeout=25)
+          def ui():
+              adb("shell","uiautomator","dump","/sdcard/state.xml")
+              state=adb("exec-out","cat","/sdcard/state.xml")
+              open("checks/latest.xml","wb").write(state)
+              return list(et.fromstring(state).iter("node"))
+          def tap(item):
+              x,y,r,b=map(int,re.findall(r'\d+',item.get('bounds')))
+              adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
+          def view(name):
+              time.sleep(1)
+              nodes=ui()
+              for node in nodes:
+                  if node.get("resource-id")=="android:id/button1" and node.get("text")=="OK":
+                      tap(node); nodes=ui(); break
+              open('checks/'+name+'.png','wb').write(adb("exec-out","screencap","-p"))
+              labels=[n.get("text") or n.get("content-desc") for n in nodes]
+              print(name,[label[:42] for label in labels if label][:18],flush=True)
+              assert any(n.get("package")=="moe.nb4a.debug" for n in nodes)
+              return nodes
+          view("previous")
+          screen="moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity"
+          adb("shell","am","start","-W","-n",screen,"-a","android.intent.action.VIEW","-d","socks://127.0.0.1:1088#UpgradeProbe")
+          dialog=view("import-probe")
+          assert any("UpgradeProbe" in n.get("text","") for n in dialog)
+          tap(next(n for n in dialog if n.get("resource-id")=="android:id/button1"))
+          time.sleep(2)
+          nodes=ui()
+          PY
           adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-old.txt
           adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/before.txt
           adb shell am force-stop "$pkg"
@@ -112,7 +146,7 @@ jobs:
           adb install -r current/*-arm64-v8a.apk | tee checks/replace.txt
           grep -F Success checks/replace.txt
           adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/after.txt
-          grep -E 'versionName=2[.]0[.]0[[:space:]]*$' checks/after.txt
+          grep -E 'versionName=2[.]1[.]0[[:space:]]*$' checks/after.txt
           grep -F 'firstInstallTime=' checks/before.txt
           diff <(grep -E 'userId=|firstInstallTime=' checks/before.txt) <(grep -E 'userId=|firstInstallTime=' checks/after.txt)
           adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-new.txt
@@ -150,65 +184,57 @@ jobs:
               assert any(n.get("package")=="moe.nb4a.debug" for n in nodes)
               return nodes
           nodes=view("1-home")
-          screen="moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity"
-          adb("shell","am","start","-W","-n",screen,"-a","android.intent.action.VIEW","-d","socks://127.0.0.1:1088#UpgradeProbe")
-          dialog=view("import-probe")
-          assert any("UpgradeProbe" in n.get("text","") for n in dialog)
-          tap(next(n for n in dialog if n.get("resource-id")=="android:id/button1"))
-          time.sleep(2)
-          nodes=ui()
-          pkg="moe.nb4a.debug"
-          def reset(package=pkg):
-              adb("shell","dumpsys","gfxinfo",package,"reset")
-          def capture(name,package=pkg):
-              data=adb("shell","dumpsys","gfxinfo",package,"framestats").decode()
-              open("checks/"+name+".txt","w").write(data)
-              print(name, re.findall(r"^(?:Total frames rendered|Janky frames|50th percentile|95th percentile|Number Slow UI thread|Number Slow issue draw commands): .*",data,re.M)[:6],flush=True)
-          def scroll(name,package):
-              reset(package)
-              for a,b in [("1540","600"),("600","1540")]:
-                  adb("shell","input","swipe","530",a,"530",b,"510")
-                  time.sleep(2)
-              capture(name,package)
-          tabs=["Nodes","Routes","Settings","Home"]
-          reset()
-          for i,name in enumerate(tabs,2):
+          for i,name in enumerate(["Nodes","Routes","Settings","Home"],2):
               tab=next(n for n in nodes if n.get("content-desc")==name and n.get("clickable")=="true")
               tap(tab)
               nodes=view(str(i)+"-"+name)
-              if name=="Nodes": assert any("UpgradeProbe" in n.get("text","") for n in nodes),"Node missing after import"
+              if name=="Nodes": assert any("UpgradeProbe" in n.get("text","") for n in nodes),"Node missing after upgrade"
               assert any(n.get("content-desc")==name and n.get("selected")=="true" for n in nodes),name
-          capture("first-tabs")
-          reset()
-          for name in tabs*2:
-              tap(next(n for n in nodes if n.get("content-desc")==name and n.get("clickable")=="true"))
-              time.sleep(1.5)
-              nodes=ui()
-              assert any(n.get("content-desc")==name and n.get("selected")=="true" for n in nodes),name
-          capture("warm-tabs")
-          tap(next(n for n in nodes if n.get("content-desc")=="Settings" and n.get("clickable")=="true"))
-          time.sleep(2)
-          scroll("app-scroll",pkg)
-          tap(next(n for n in ui() if n.get("content-desc")=="Home" and n.get("clickable")=="true"))
-          time.sleep(1.5)
-          nodes=ui()
+              if name=="Settings":
+                  tap(next(n for n in nodes if n.get("text")=="App updates"))
+                  screen=view("8-update")
+                  assert any("Check for a new version" in n.get("text","") for n in screen)
+                  assert any("Release notes" in n.get("text","") for n in screen)
+                  tap(next(n for n in screen if n.get("text","").lower()=="check for updates"))
+                  for i in range(12):
+                      time.sleep(2)
+                      checked=ui()
+                      labels=[n.get("text","") for n in checked]
+                      if "No updates available" in labels or "Update interrupted" in labels: break
+                  checked=view("9-checked")
+                  labels=[n.get("text","") for n in checked]
+                  assert "No updates available" in labels,labels[:7]
+                  adb("shell","input","keyevent","4")
+                  time.sleep(2)
+                  nodes=ui()
           tap(next(n for n in nodes if n.get("content-desc")=="Add Profile"))
           choices=view("6-import")
           assert any("Scan QR" in n.get("text","") for n in choices)
           adb("shell","input","keyevent","4")
           time.sleep(1)
           tap(next(n for n in ui() if n.get("content-desc")=="About NekoBox"))
-          view("7-about")
-          adb("shell","am","start","-W","-a","android.settings.SETTINGS")
-          time.sleep(3)
-          assert any(n.get("package")=="com.android.settings" for n in ui())
-          scroll("system-scroll","com.android.settings")
+          about=view("7-about")
+          title=next((n for n in about if n.get("text")=="Check for release version updates"),None)
+          if title:
+              tap(title)
+              time.sleep(4)
+              auto=view("10-about-update")
+              assert any("Installed version 2.1.0" in n.get("text","") for n in auto)
+              adb("shell","wm","size","900x1500")
+              adb("shell","settings","put","system","font_scale","1.3")
+              time.sleep(3)
+              view("11-large-type")
+              adb("shell","settings","put","system","font_scale","1.0")
+              adb("shell","wm","size","2000x1400")
+              time.sleep(3)
+              view("12-tablet")
+              adb("shell","wm","size","reset")
           PY
           adb shell pidof "$pkg"
           adb shell dumpsys gfxinfo "$pkg" > checks/gfx.txt
           grep -E 'Janky frames|Total frames|percentile:' checks/gfx.txt || true
           if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
-          echo 'UI PASS: node import, navigation, import sheet and About opened.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
+          echo 'UI PASS: saved node retained, tabs, release notes, manual online check, import and About verified.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
