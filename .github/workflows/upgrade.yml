@@ -157,12 +157,41 @@ jobs:
           tap(next(n for n in dialog if n.get("resource-id")=="android:id/button1"))
           time.sleep(2)
           nodes=ui()
-          for i,name in enumerate(["Nodes","Routes","Settings","Home"],2):
+          pkg="moe.nb4a.debug"
+          def reset(package=pkg):
+              adb("shell","dumpsys","gfxinfo",package,"reset")
+          def capture(name,package=pkg):
+              data=adb("shell","dumpsys","gfxinfo",package,"framestats").decode()
+              open("checks/"+name+".txt","w").write(data)
+              print(name, re.findall(r"^(?:Total frames rendered|Janky frames|50th percentile|95th percentile|Number Slow UI thread|Number Slow issue draw commands): .*",data,re.M)[:6],flush=True)
+          def scroll(name,package):
+              reset(package)
+              for a,b in [("1540","600"),("600","1540")]:
+                  adb("shell","input","swipe","530",a,"530",b,"510")
+                  time.sleep(2)
+              capture(name,package)
+          tabs=["Nodes","Routes","Settings","Home"]
+          reset()
+          for i,name in enumerate(tabs,2):
               tab=next(n for n in nodes if n.get("content-desc")==name and n.get("clickable")=="true")
               tap(tab)
               nodes=view(str(i)+"-"+name)
               if name=="Nodes": assert any("UpgradeProbe" in n.get("text","") for n in nodes),"Node missing after import"
               assert any(n.get("content-desc")==name and n.get("selected")=="true" for n in nodes),name
+          capture("first-tabs")
+          reset()
+          for name in tabs*2:
+              tap(next(n for n in nodes if n.get("content-desc")==name and n.get("clickable")=="true"))
+              time.sleep(1.5)
+              nodes=ui()
+              assert any(n.get("content-desc")==name and n.get("selected")=="true" for n in nodes),name
+          capture("warm-tabs")
+          tap(next(n for n in nodes if n.get("content-desc")=="Settings" and n.get("clickable")=="true"))
+          time.sleep(2)
+          scroll("app-scroll",pkg)
+          tap(next(n for n in ui() if n.get("content-desc")=="Home" and n.get("clickable")=="true"))
+          time.sleep(1.5)
+          nodes=ui()
           tap(next(n for n in nodes if n.get("content-desc")=="Add Profile"))
           choices=view("6-import")
           assert any("Scan QR" in n.get("text","") for n in choices)
@@ -170,6 +199,10 @@ jobs:
           time.sleep(1)
           tap(next(n for n in ui() if n.get("content-desc")=="About NekoBox"))
           view("7-about")
+          adb("shell","am","start","-W","-a","android.settings.SETTINGS")
+          time.sleep(3)
+          assert any(n.get("package")=="com.android.settings" for n in ui())
+          scroll("system-scroll","com.android.settings")
           PY
           adb shell pidof "$pkg"
           adb shell dumpsys gfxinfo "$pkg" > checks/gfx.txt
