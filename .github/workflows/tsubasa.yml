@@ -1,4 +1,4 @@
-name: Tsubasa Preview
+name: Obsidian ARM64 Release
 on:
   workflow_dispatch:
 permissions:
@@ -16,7 +16,7 @@ jobs:
           java-version: '17'
       - uses: actions/setup-go@v6
         with:
-          go-version: '1.26.x'
+          go-version: '1.26.11'
           cache: false
       - name: Prepare Tsubasa
         run: |
@@ -26,7 +26,7 @@ jobs:
           git apply --whitespace=error flow.patch
           git apply --whitespace=error obsidian.patch
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.0.0-obsidian.$GITHUB_RUN_NUMBER/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.0.0/" nb4a.properties
           bash yamabiko.sh
       - name: Build pinned Xray for Android ARM64
         run: |
@@ -43,7 +43,7 @@ jobs:
           go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/xray" ./main
       - name: Identify native sources
         id: native
-        run: echo "key=$(git ls-tree HEAD buildScript libcore android114.patch neko114.patch | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$({ git ls-tree HEAD buildScript libcore android114.patch neko114.patch; sha256sum libcore/build.sh buildScript/lib/core/arm64_bridge.py libcore/go.mod; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v5
         id: core
         with:
@@ -51,7 +51,7 @@ jobs:
           key: libcore-${{ steps.native.outputs.key }}-go126-core11411
       - if: steps.core.outputs.cache-hit != 'true'
         run: |
-          ./run lib core
+          NB_ARM64_RELEASE=1 ./run lib core
           unzip -p app/libs/libcore.aar jni/arm64-v8a/libgojni.so > "$RUNNER_TEMP/libgojni.so"
           grep -aFq "1.14.11-neko-tsubasa" "$RUNNER_TEMP/libgojni.so"
       - uses: actions/cache/save@v5
@@ -73,6 +73,7 @@ jobs:
           for abi in arm64-v8a; do
             unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
             "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
+            grep -F "versionName='2.0.0'" "$RUNNER_TEMP/badging"
             grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
             if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
             unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
