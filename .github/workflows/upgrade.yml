@@ -215,26 +215,28 @@ jobs:
           tap(next(n for n in ui() if n.get("content-desc")=="About NekoBox"))
           about=view("7-about")
           title=next((n for n in about if n.get("text")=="Check for release version updates"),None)
-          if title:
-              tap(title)
-              time.sleep(4)
-              auto=view("10-about-update")
-              assert any("Installed version 2.1.0" in n.get("text","") for n in auto)
-              adb("shell","wm","size","900x1500")
-              adb("shell","settings","put","system","font_scale","1.3")
-              time.sleep(3)
-              view("11-large-type")
-              adb("shell","settings","put","system","font_scale","1.0")
-              adb("shell","wm","size","2000x1400")
-              time.sleep(3)
-              view("12-tablet")
-              adb("shell","wm","size","reset")
+          assert title is not None, "Missing About update action"
+          tap(title)
+          time.sleep(4)
+          auto=view("10-about-update")
+          assert any("Installed version 2.1.0" in n.get("text","") for n in auto)
+          adb("shell","wm","size","900x1500")
+          adb("shell","settings","put","system","font_scale","1.3")
+          time.sleep(3)
+          large=view("11-large-type")
+          assert any("Check for updates" in n.get("text","") for n in large)
+          adb("shell","settings","put","system","font_scale","1.0")
+          adb("shell","wm","size","2000x1400")
+          time.sleep(3)
+          tablet=view("12-tablet")
+          assert any("Release notes" in n.get("text","") for n in tablet)
+          adb("shell","wm","size","reset")
           PY
           adb shell pidof "$pkg"
           adb shell dumpsys gfxinfo "$pkg" > checks/gfx.txt
           grep -E 'Janky frames|Total frames|percentile:' checks/gfx.txt || true
           if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
-          echo 'UI PASS: saved node retained, tabs, release notes, manual online check, import and About verified.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
+          echo 'UI PASS: saved node retained, tabs, release notes, manual online check, import and About verified on phone, larger text and tablet layouts.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
