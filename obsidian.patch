@@ -1444,9 +1444,18 @@ index 0000000..a57fc8e
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
-index bc05b22..9eee828 100644
+index bc05b22..2b25094 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
+@@ -34,7 +34,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
+ import io.nekohasekai.sagernet.SagerNet
+ import io.nekohasekai.sagernet.database.DataStore
+ import moe.matsuri.nb4a.utils.Util
+-import org.json.JSONObject
++import org.json.JSONArray
+ 
+ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
+ 
 @@ -43,8 +43,13 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
  
          val binding = LayoutAboutBinding.bind(view)
@@ -1482,6 +1491,15 @@ index bc05b22..9eee828 100644
      class AboutContent : MaterialAboutFragment() {
  
          val requestIgnoreBatteryOptimizations = registerForActivityResult(
+@@ -89,7 +99,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
+                                 .subText(SagerNet.appVersionNameForDisplay)
+                                 .setOnClickAction {
+                                     requireContext().launchCustomTab(
+-                                        "https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"
++                                        "https://github.com/brian952700/NekoBoxForAndroid/releases"
+                                     )
+                                 }
+                                 .build())
 @@ -110,9 +120,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                          .addItem(
                              MaterialAboutActionItem.Builder()
@@ -1494,6 +1512,60 @@ index bc05b22..9eee828 100644
                                  .build())
                          .addItem(
                              MaterialAboutActionItem.Builder()
+@@ -225,33 +234,29 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
+                         trySocks5(DataStore.mixedPort)
+                     }
+                     val response = client.newRequest().apply {
+-                        if (checkPreview) {
+-                            setURL("https://api.github.com/repos/MatsuriDayo/NekoBoxForAndroid/releases/tags/preview")
+-                        } else {
+-                            setURL("https://api.github.com/repos/MatsuriDayo/NekoBoxForAndroid/releases/latest")
+-                        }
++                        setURL("https://api.github.com/repos/brian952700/NekoBoxForAndroid/releases?per_page=30")
+                     }.execute()
+-                    val release = JSONObject(Util.getStringBox(response.contentString))
+-                    val releaseName = release.getString("name")
+-                    val releaseUrl = release.getString("html_url")
+-                    var haveUpdate = releaseName.isNotBlank()
+-                    haveUpdate = if (isPreview) {
+-                        if (checkPreview) {
+-                            haveUpdate && releaseName != BuildConfig.PRE_VERSION_NAME
+-                        } else {
+-                            // User: 1.3.9 pre-1.4.0 Stable: 1.3.9 -> No update
+-                            haveUpdate && releaseName != BuildConfig.VERSION_NAME
++                    val releases = JSONArray(Util.getStringBox(response.contentString))
++                    val current = if (isPreview) BuildConfig.PRE_VERSION_NAME else BuildConfig.VERSION_NAME
++                    val candidate = (0 until releases.length()).asSequence()
++                        .map { releases.getJSONObject(it) }
++                        .filter { !it.optBoolean("draft") && it.optBoolean("prerelease") == checkPreview }
++                        .filter { it.optString("html_url").startsWith("https://github.com/brian952700/NekoBoxForAndroid/releases/tag/") }
++                        .filter { release ->
++                            val files = release.optJSONArray("assets") ?: return@filter false
++                            (0 until files.length()).any {
++                                files.getJSONObject(it).optString("name").endsWith("-arm64-v8a.apk")
++                            }
++                        }
++                        .firstOrNull {
++                            val tag = it.optString("tag_name")
++                            ReleaseVersion.newer(if (tag == "preview") it.optString("name") else tag, current)
+                         }
+-                    } else {
+-                        // User: 1.4.0 Preview: pre-1.4.0 -> No update
+-                        // User: 1.4.0 Preview: pre-1.4.1 -> Update
+-                        // User: 1.4.0 Stable: 1.4.0 -> No update
+-                        // User: 1.4.0 Stable: 1.4.1 -> Update
+-                        haveUpdate && !releaseName.contains(BuildConfig.VERSION_NAME)
+-                    }
+                     runOnMainDispatcher {
+-                        if (haveUpdate) {
+-                            val context = requireContext()
++                        val context = this@AboutContent.context ?: return@runOnMainDispatcher
++                        if (candidate != null) {
++                            val releaseName = candidate.optString("name").ifBlank { candidate.optString("tag_name") }
++                            val releaseUrl = candidate.optString("html_url")
+                             MaterialAlertDialogBuilder(context)
+                                 .setTitle(R.string.update_dialog_title)
+                                 .setMessage(
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt
 index 7f38924..444cd80 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AppListActivity.kt
@@ -4341,6 +4413,33 @@ index 0000000..edcb925
 +        }
 +        series(rx, indigo)
 +        series(tx, teal)
++    }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ReleaseVersion.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ReleaseVersion.kt
+new file mode 100644
+index 0000000..7ad3ff6
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ReleaseVersion.kt
+@@ -0,0 +1,21 @@
++package io.nekohasekai.sagernet.ui
++
++/** Compare numeric Obsidian tags, with stable builds after all previews of the same version. */
++internal object ReleaseVersion {
++    private val version = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-(?:obsidian|rc|beta|alpha)\.(\d+))?""")
++    private fun parse(value: String): List<Int>? {
++        val groups = version.matchEntire(value.trim())?.groupValues ?: return null
++        val core = (1..3).map { groups[it].toIntOrNull() ?: return null }
++        val build = if (groups[4].isEmpty()) Int.MAX_VALUE else groups[4].toIntOrNull() ?: return null
++        return core + build
++    }
++
++    fun newer(tag: String, current: String): Boolean {
++        val a = parse(tag) ?: return false
++        val b = parse(current) ?: return false
++        for (index in a.indices) {
++            if (a[index] != b[index]) return a[index] > b[index]
++        }
++        return false
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
@@ -10321,6 +10420,33 @@ index 0000000..92f2f39
 +        }
 +        assertEquals("WARN timeout",PrivateLog.clean("WARN timeout"))
 +        assertEquals("[id]",PrivateLog.clean("00112233-4455-4677-8899-aabbccddeeff"))
++    }
++}
+diff --git a/app/src/test/java/io/nekohasekai/sagernet/ReleaseVersionTest.kt b/app/src/test/java/io/nekohasekai/sagernet/ReleaseVersionTest.kt
+new file mode 100644
+index 0000000..cef4161
+--- /dev/null
++++ b/app/src/test/java/io/nekohasekai/sagernet/ReleaseVersionTest.kt
+@@ -0,0 +1,21 @@
++package io.nekohasekai.sagernet
++
++import io.nekohasekai.sagernet.ui.ReleaseVersion
++import org.junit.Assert.*
++import org.junit.Test
++
++class ReleaseVersionTest {
++    @Test fun stableTags() {
++        assertFalse(ReleaseVersion.newer("v2.0.0", "2.0.0"))
++        assertFalse(ReleaseVersion.newer("v1.9.99", "2.0.0"))
++        assertTrue(ReleaseVersion.newer("v2.10.0", "2.9.1"))
++        assertTrue(ReleaseVersion.newer("v2.0.10", "2.0.1"))
++        assertFalse(ReleaseVersion.newer("latest", "2.0.0"))
++    }
++
++    @Test fun previews() {
++        assertTrue(ReleaseVersion.newer("v2.0.0", "2.0.0-obsidian.28"))
++        assertFalse(ReleaseVersion.newer("v2.0.0-rc.2", "2.0.0"))
++        assertTrue(ReleaseVersion.newer("v2.0.1-rc.1", "2.0.0"))
 +    }
 +}
 diff --git a/buildScript/lib/assets.sh b/buildScript/lib/assets.sh
