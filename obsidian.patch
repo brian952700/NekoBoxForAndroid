@@ -10366,10 +10366,10 @@ index 7c07c55..b8c315f 100755
  xz -9 geosite.db
 diff --git a/buildScript/lib/core/arm64_bridge.py b/buildScript/lib/core/arm64_bridge.py
 new file mode 100644
-index 0000000..9f138f5
+index 0000000..0577d58
 --- /dev/null
 +++ b/buildScript/lib/core/arm64_bridge.py
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,49 @@
 +"""Use the existing procfs fallback for an ARM64 guest on a non-ARM Android kernel."""
 +import json
 +import pathlib
@@ -10381,6 +10381,8 @@ index 0000000..9f138f5
 +metadata = json.loads(subprocess.check_output(["go", "mod", "download", "-json", module+"@"+version]))
 +target = pathlib.Path(".build/arm64/sys").resolve()
 +shutil.copytree(metadata["Dir"], target, dirs_exist_ok=True)
++# copytree also preserves the module cache's read-only directory modes.
++(target/"cpu").chmod(0o755)
 +src = target/"cpu/cpu_linux_arm64.go"
 +before = src.read_text()
 +old = "if linuxKernelCanEmulateCPUID() {"
