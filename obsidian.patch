@@ -5140,7 +5140,7 @@ index 0000000..7782796
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
-index fe3d507..19f18e6 100644
+index fe3d507..9f1d94f 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
 @@ -34,9 +34,12 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
@@ -5331,7 +5331,7 @@ index fe3d507..19f18e6 100644
 +
 +            fun setPriority(position: Int) {
 +                priority.text = position.toString().padStart(2, '0')
-+                priority.contentDescription = getString(R.string.v2_priority, position)
++                priority.contentDescription = getString(R.string.v2_priority_label, position)
 +            }
  
              fun bind(ruleEntity: RuleEntity) {
@@ -17193,7 +17193,7 @@ index 0000000..28fa391
 +</resources>
 diff --git a/app/src/main/res/values-zh/v2.xml b/app/src/main/res/values-zh/v2.xml
 new file mode 100644
-index 0000000..7738088
+index 0000000..bb5d7fb
 --- /dev/null
 +++ b/app/src/main/res/values-zh/v2.xml
 @@ -0,0 +1,52 @@
@@ -17247,7 +17247,7 @@ index 0000000..7738088
 +    <string name="v2_routes">按出站方式浏览</string>
 +    <string name="v2_priority">规则从上到下依次匹配，选择出站方式可定位规则。</string>
 +    <string name="v2_import_nodes">导入节点</string>
-+    <string name="v2_priority">优先级 %1$d</string>
++    <string name="v2_priority_label">优先级 %1$d</string>
 +</resources>
 diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
 index 43e300e..fc90881 100644
@@ -17643,7 +17643,7 @@ index 0000000..4456935
 +</resources>
 diff --git a/app/src/main/res/values/v2.xml b/app/src/main/res/values/v2.xml
 new file mode 100644
-index 0000000..97b515e
+index 0000000..dffce3f
 --- /dev/null
 +++ b/app/src/main/res/values/v2.xml
 @@ -0,0 +1,58 @@
@@ -17703,7 +17703,7 @@ index 0000000..97b515e
 +    <string name="v2_routes">Browse by destination</string>
 +    <string name="v2_priority">Rules match from top to bottom. Tap a destination to locate a rule.</string>
 +    <string name="v2_import_nodes">Import nodes</string>
-+    <string name="v2_priority">Priority %1$d</string>
++    <string name="v2_priority_label">Priority %1$d</string>
 +</resources>
 diff --git a/app/src/main/res/xml/global_preferences.xml b/app/src/main/res/xml/global_preferences.xml
 index 64f4f79..dbbcc4d 100644
