@@ -2938,10 +2938,10 @@ index 8a6160d..27370cc 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-index 6e3a39e..61d1145 100644
+index 6e3a39e..77d0097 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-@@ -1,78 +1,249 @@
+@@ -1,78 +1,255 @@
  package io.nekohasekai.sagernet.ui
  
  import android.annotation.SuppressLint
@@ -2997,6 +2997,12 @@ index 6e3a39e..61d1145 100644
 +
      @SuppressLint("RestrictedApi")
      override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
++        preferenceScreen?.let { root ->
++            for (i in 0 until root.preferenceCount) {
++                val category = root.getPreference(i) as? PreferenceCategory ?: continue
++                if (!category.title.isNullOrBlank()) category.layoutResource = R.layout.layout_axis_category
++            }
++        }
          val body = super.onCreateView(inflater, container, savedInstanceState)
          val ctx = body.context
 -        fun dp(i: Int) = (i * resources.displayMetrics.density).toInt()
@@ -3064,7 +3070,7 @@ index 6e3a39e..61d1145 100644
 -            setOnClickListener { action() }
 -            chips.addView(this, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
 +            addView(matches)
-         }
++        }
 +        shelf.addView(results, -1, -2)
 +        column.addView(shelf, -1, -2)
 +        column.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -3081,7 +3087,7 @@ index 6e3a39e..61d1145 100644
 +            advanced.forEach { it.initialExpandedChildrenCount = if(value) 2 else Int.MAX_VALUE }
 +            // Request a fresh adapter projection without changing any field visibility or persisted values.
 +            advanced.firstOrNull()?.let { val order = it.order; it.order=order-1; it.order=order }
-+        }
+         }
 +        if (!expanded) advanced.forEach { it.initialExpandedChildrenCount=2 }
          fun rows(): List<Preference> {
              val adapter = list.adapter as? PreferenceGroupAdapter ?: return emptyList()
@@ -3163,7 +3169,7 @@ index 6e3a39e..61d1145 100644
 +                        gravity = Gravity.CENTER
 +                        minHeight = target
 +                        minWidth = target
-+                        setPaddingRelative(ctx.px(12),ctx.px(8),ctx.px(12),ctx.px(8))
++                        setPaddingRelative(ctx.px(10),ctx.px(8),ctx.px(10),ctx.px(8))
 +                        setBackgroundResource(R.drawable.axis_section)
 +                        isFocusable = true
 +                        asButton()
@@ -3209,7 +3215,7 @@ index 6e3a39e..61d1145 100644
 +                    gravity = Gravity.CENTER_VERTICAL
 +                    accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
 +                }, -2, -2)
-+            }
+             }
 +            for (row in found) {
 +                matches.addView(TextView(ctx).apply {
 +                    text = row.title
@@ -3224,19 +3230,19 @@ index 6e3a39e..61d1145 100644
 +                    isFocusable = true
 +                    setOnClickListener { goTo(row) }
 +                }, -2, -2)
-             }
++            }
++        }
++        query.addTextChangedListener {
++            if (!it.isNullOrBlank() && !expanded) collapse(false)
++            update()
          }
 -        shelf.addView(query, LinearLayout.LayoutParams(0, dp(48), 0.42f))
 -        shelf.addView(scroll, LinearLayout.LayoutParams(0, dp(48), 0.58f))
 -        query.addTextChangedListener { update() }
-+        query.addTextChangedListener {
-+            if (!it.isNullOrBlank() && !expanded) collapse(false)
-+            update()
-+        }
          val observer = object : RecyclerView.AdapterDataObserver() {
              override fun onChanged() = update()
              override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = update()
-@@ -80,10 +251,83 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
+@@ -80,10 +257,84 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
          }
          list.post {
              if (view === column) {
@@ -3275,6 +3281,7 @@ index 6e3a39e..61d1145 100644
 +            view.findViewById<View>(android.R.id.icon)?.importantForAccessibility =
 +                View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +            view.minimumHeight = ctx.px(if (category) 48 else 64)
++            if (category) view.isFocusable = false
 +            view.findViewById<TextView>(android.R.id.title)?.apply {
 +                textSize = if (category) 17f else 16f
 +                typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
@@ -3322,7 +3329,7 @@ index 6e3a39e..61d1145 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..bf5903b 100644
+index 5a2a20d..ab15d45 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -9,16 +9,16 @@ import android.text.format.Formatter
@@ -3366,7 +3373,7 @@ index 5a2a20d..bf5903b 100644
  private fun View.action(block:()->Unit) {
      isFocusable=true
      setOnClickListener {
-@@ -45,57 +60,99 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
+@@ -45,57 +60,105 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
      addView(v,LinearLayout.LayoutParams(width,height,weight).apply { topMargin=context.dp(gap) })
  }
  
@@ -3437,6 +3444,11 @@ index 5a2a20d..bf5903b 100644
 -            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
 -            shell.setPadding(bars.left,0,bars.right,bars.bottom)
 -            insets
++    // Use the longest translation for all four labels, reserving the full tap area.
++    val tabWidth = if (rail) dp(96) else ((resources.displayMetrics.widthPixels - dp(24)) / 4).coerceAtLeast(dp(48))
++    val sample = label("", 12, bold = true)
++    val longest = tabs.maxOf { sample.paint.measureText(getString(it.second)) }.coerceAtLeast(1f)
++    val typeSize = (sample.textSize * minOf(1f, (tabWidth - dp(8)) / longest)).coerceAtLeast(dp(12).toFloat())
 +    for ((page, title) in tabs) {
 +        val tab = LinearLayout(this).apply {
 +            tag = page
@@ -3457,6 +3469,7 @@ index 5a2a20d..bf5903b 100644
 +                scaleType = ImageView.ScaleType.CENTER
 +            }, dp(48), dp(28))
 +            cell(context.label(getString(title), 12, bold = true).apply {
++                setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, typeSize)
 +                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 +                maxLines = 2
 +            }, gap = 2)
@@ -3466,11 +3479,11 @@ index 5a2a20d..bf5903b 100644
 +    if (Build.VERSION.SDK_INT >= 35) {
 +        ViewCompat.setOnApplyWindowInsetsListener(binding.liquidShell) { shell, insets ->
 +            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-+            shell.setPadding(bars.left, 0, bars.right, bars.bottom)
-+            if (rail) dock.setPadding(0, bars.top, 0, 0)
++            // All cached destinations share one safe viewport, including fragments added after dispatch.
++            shell.setPadding(bars.left, bars.top, bars.right, bars.bottom)
 +            // Child lists live above the dock. Apply navigation insets only once.
 +            WindowInsetsCompat.Builder(insets)
-+                .setInsets(WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.NONE)
++                .setInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.NONE)
 +                .build()
          }
      }
@@ -3506,7 +3519,7 @@ index 5a2a20d..bf5903b 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +169,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -112,7 +175,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
@@ -3519,7 +3532,7 @@ index 5a2a20d..bf5903b 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,86 +181,219 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +187,218 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -3549,20 +3562,7 @@ index 5a2a20d..bf5903b 100644
 -        val bar=Toolbar(ctx).apply {
 -            id=R.id.toolbar
 -            title="NekoBox"
-+        val root = LinearLayout(ctx).apply {
-+            orientation = LinearLayout.VERTICAL
-+            // CoordinatorLayout otherwise measures this programmatic fragment at wrap_content.
-+            layoutParams = androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
-+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-+            )
-+        }
-+        val gutter = resources.getDimensionPixelSize(R.dimen.obs_gutter)
-+        val target = resources.getDimensionPixelSize(R.dimen.obs_target)
-+        val bar = MaterialToolbar(ctx).apply {
-+            id = R.id.toolbar
-+            setTitle(R.string.app_name)
-+            setTitleTextAppearance(ctx, R.style.LiquidTitle)
-             setTitleTextColor(ctx.tint(R.color.liquid_ink))
+-            setTitleTextColor(ctx.tint(R.color.liquid_ink))
 -            addView(ctx.label(if(Theme.usingNightMode()) "☼" else "☾",26).apply {
 -                contentDescription=getString(R.string.liquid_night)
 -                setBackgroundResource(R.drawable.liquid_panel)
@@ -3573,6 +3573,25 @@ index 5a2a20d..bf5903b 100644
 -                    Theme.applyNightTheme()
 -                }
 -            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
++        val root = LinearLayout(ctx).apply {
++            orientation = LinearLayout.VERTICAL
++            // CoordinatorLayout otherwise measures this programmatic fragment at wrap_content.
++            layoutParams = androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++            )
+         }
+-        root.cell(bar,-1,ctx.dp(62))
+-        if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
+-            v.setPadding(0,insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top,0,0)
+-            insets
++        val gutter = resources.getDimensionPixelSize(R.dimen.obs_gutter)
++        val target = resources.getDimensionPixelSize(R.dimen.obs_target)
++        val bar = MaterialToolbar(ctx).apply {
++            id = R.id.toolbar
++            setTitle(R.string.app_name)
++            setTitleTextAppearance(ctx, R.style.LiquidTitle)
++            titleMarginStart = 0
++            setTitleTextColor(ctx.tint(R.color.liquid_ink))
 +            setBackgroundColor(ctx.tint(R.color.liquid_top))
 +            contentInsetStartWithNavigation = ctx.dp(56)
 +            val choices = PopupMenu(ctx,this).apply { inflate(R.menu.xray_home) }.menu.findItem(R.id.action_add).subMenu!!
@@ -3593,13 +3612,8 @@ index 5a2a20d..bf5903b 100644
 +                marginEnd = ctx.dp(8)
 +            })
          }
--        root.cell(bar,-1,ctx.dp(62))
 +        bar.minimumHeight = resources.getDimensionPixelSize(R.dimen.obs_header)
 +        root.cell(bar)
-         if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
-             v.setPadding(0,insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top,0,0)
-             insets
-         }
          val scroll=ScrollView(ctx).apply {isVerticalScrollBarEnabled=false}
          root.cell(scroll,-1,0,1f)
 -        val body=LinearLayout(ctx).apply {
@@ -3607,12 +3621,14 @@ index 5a2a20d..bf5903b 100644
 -            gravity=Gravity.CENTER_HORIZONTAL
 -            setPadding(ctx.dp(18),ctx.dp(6),ctx.dp(18),ctx.dp(18))
 +        val width = resources.configuration.screenWidthDp
-+        val wide = width >= 840 || (width >= 760 && resources.configuration.screenHeightDp < 520)
++        val landscape = resources.configuration.screenHeightDp < 520
++        val wide = width >= 840 || (width >= 680 && landscape && resources.configuration.fontScale <= 1.25f)
 +        val narrowColumn = wide && width < 960
 +        val enlarged = resources.configuration.fontScale >= 1.35f
 +        val body = LinearLayout(ctx).apply {
 +            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-+            setPadding(gutter, ctx.dp(8), gutter, ctx.dp(24))
++            val inset = if (landscape) ctx.dp(16) else gutter
++            setPadding(inset, ctx.dp(8), inset, ctx.dp(24))
          }
 -        scroll.addView(body,FrameLayout.LayoutParams(ctx.dp((resources.configuration.screenWidthDp-4).coerceIn(220,590)),-2,Gravity.CENTER_HORIZONTAL))
 -        orb=TideButton(ctx).apply {action {
@@ -3634,7 +3650,7 @@ index 5a2a20d..bf5903b 100644
 +        val directory = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 +        if (wide) {
 +            body.cell(overview, 0, -2, 1f)
-+            body.cell(Space(ctx), ctx.dp(24), 1)
++            body.cell(Space(ctx), ctx.dp(if (landscape) 16 else 24), 1)
 +            body.cell(directory, 0, -2, 1f)
 +        } else {
 +            body.cell(overview)
@@ -3662,7 +3678,7 @@ index 5a2a20d..bf5903b 100644
 +            }
 +        }
 +        dial = ConnectionDial(ctx)
-+        power.cell(dial, -1, ctx.dp(if (compactHeight) 148 else if (wide) 196 else 184))
++        power.cell(dial, -1, ctx.dp(if (landscape) 128 else if (compactHeight) 148 else if (wide) 196 else 184))
 +        caption = ctx.label("", 15, R.color.liquid_deep, true).apply {
 +            maxLines = 3
 +            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -3716,7 +3732,7 @@ index 5a2a20d..bf5903b 100644
 -            metrics.cell(col,0,-2,1f)
 +        val metrics = LinearLayout(ctx).apply {
 +            gravity = Gravity.CENTER
-+            if (enlarged || width < 360 || (narrowColumn && resources.configuration.fontScale > 1.1f)) orientation = LinearLayout.VERTICAL
++            if (enlarged || width < 360 || (narrowColumn && (width < 760 || resources.configuration.fontScale > 1.1f))) orientation = LinearLayout.VERTICAL
 +        }
 +        fun metric(name: Int, icon: Int = 0, ink: Int = R.color.liquid_muted): TextView {
 +            val column = LinearLayout(ctx).apply {
@@ -3790,7 +3806,7 @@ index 5a2a20d..bf5903b 100644
          return root
      }
  
-@@ -209,22 +403,100 @@ class LiquidHome : ToolbarFragment() {
+@@ -209,22 +408,100 @@ class LiquidHome : ToolbarFragment() {
          toolbar.navigationContentDescription=getString(R.string.liquid_more)
          renderState(DataStore.serviceState)
      }
@@ -3898,7 +3914,7 @@ index 5a2a20d..bf5903b 100644
              ping.text=latency(selected)
              drawNodes()
          }
-@@ -232,38 +504,98 @@ class LiquidHome : ToolbarFragment() {
+@@ -232,38 +509,97 @@ class LiquidHome : ToolbarFragment() {
      private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
      private fun drawNodes(){
          val ctx=requireContext()
@@ -3918,9 +3934,8 @@ index 5a2a20d..bf5903b 100644
 +        for (control in listOf(search,sort,more)) control.visibility=if(empty) View.GONE else View.VISIBLE
 +        heading.setText(if(empty) R.string.liquid_empty else R.string.liquid_current)
 +        if (empty) {
-+            val cols = if (resources.configuration.fontScale > 1.2f || resources.configuration.screenWidthDp < 360) 1 else 2
++            val cols = if (resources.configuration.fontScale > 1.2f || resources.configuration.screenWidthDp < 360 || resources.configuration.screenHeightDp < 520) 1 else 2
 +            val shortWindow = compactHeight && resources.configuration.screenHeightDp < 520
-+            val horizontal = true
 +            var strip = LinearLayout(ctx)
 +            fun entry(icon: Int, name: Int, open: () -> Unit) {
 +                if (strip.childCount == 0 || strip.childCount >= cols) {
@@ -3928,7 +3943,7 @@ index 5a2a20d..bf5903b 100644
 +                    nodes.cell(strip, gap = if (nodes.childCount == 0) 0 else 12)
 +                }
 +                val tile = LinearLayout(ctx).apply {
-+                    orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
++                    orientation = LinearLayout.HORIZONTAL
 +                    gravity = Gravity.CENTER_VERTICAL
 +                    val inset = ctx.dp(12)
 +                    setPadding(inset, inset, inset, inset)
@@ -3947,10 +3962,10 @@ index 5a2a20d..bf5903b 100644
 +                    val title = ctx.label(getString(name), 14, bold = true).apply {
 +                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
 +                        maxLines = 3
-+                        if (horizontal) setPaddingRelative(ctx.dp(if (shortWindow) 8 else 12), 0, 0, 0)
++                        setPaddingRelative(ctx.dp(if (shortWindow) 8 else 12), 0, 0, 0)
 +                        if (cols == 1) setCompoundDrawablesRelative(null, null, ctx.outline(R.drawable.obs_ic_chevron, R.color.liquid_muted, 16), null)
 +                    }
-+                    cell(title, gap = if (horizontal) 0 else if (compactHeight) 8 else 16)
++                    cell(title,0,-2,1f)
 +                }
 +                strip.addView(tile, LinearLayout.LayoutParams(0, -1, 1f).apply {
 +                    if (strip.childCount > 0) marginStart = ctx.dp(12)
@@ -4014,7 +4029,7 @@ index 5a2a20d..bf5903b 100644
          viewLifecycleOwner.lifecycleScope.launch {
              try{
                  withContext(Dispatchers.IO){
-@@ -271,7 +603,9 @@ class LiquidHome : ToolbarFragment() {
+@@ -271,7 +607,9 @@ class LiquidHome : ToolbarFragment() {
                      val old=DataStore.selectedProxy
                      if(old==n.id)return@withContext
                      DataStore.selectedProxy=n.id
@@ -4024,7 +4039,7 @@ index 5a2a20d..bf5903b 100644
                      if(DataStore.serviceState.canStop)SagerNet.reloadService()
                  }
                  refresh()
-@@ -288,13 +622,28 @@ class LiquidHome : ToolbarFragment() {
+@@ -288,13 +626,28 @@ class LiquidHome : ToolbarFragment() {
                  val ms=withContext(Dispatchers.IO){owner.urlTest()}
                  ping.text="$ms ms"
              }catch(e:CancellationException){throw e}
@@ -4056,7 +4071,7 @@ index 5a2a20d..bf5903b 100644
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,7 +655,98 @@ class LiquidHome : ToolbarFragment() {
+@@ -306,7 +659,98 @@ class LiquidHome : ToolbarFragment() {
      fun rates(tx:Long,rx:Long){
          if(view==null || !DataStore.serviceState.connected)return
          val ctx=requireContext()
@@ -5185,7 +5200,7 @@ index c910e71..81c7d03 100644
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt
-index 050c874..8f0c2ba 100644
+index 050c874..e4004f6 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ThemedActivity.kt
 @@ -36,15 +36,12 @@ abstract class ThemedActivity : AppCompatActivity {
@@ -5201,11 +5216,11 @@ index 050c874..8f0c2ba 100644
 +                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
 +                if (this !is MainActivity && !isDialog) {
 +                    root.updatePadding(left = bars.left, right = bars.right)
++                    findViewById<AppBarLayout>(R.id.appbar)?.updatePadding(top = bars.top)
                  }
 -//            findViewById<NavigationView>(R.id.nav_view)?.apply {
 -//                updatePadding(top = top)
 -//            }
-+                findViewById<AppBarLayout>(R.id.appbar)?.updatePadding(top = bars.top)
                  insets
              }
          }
@@ -8785,6 +8800,31 @@ index 717bcbb..af81be1 100644
          </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
      </LinearLayout>
  </androidx.coordinatorlayout.widget.CoordinatorLayout>
+diff --git a/app/src/main/res/layout/layout_axis_category.xml b/app/src/main/res/layout/layout_axis_category.xml
+new file mode 100644
+index 0000000..2ffbe6c
+--- /dev/null
++++ b/app/src/main/res/layout/layout_axis_category.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="utf-8"?>
++<LinearLayout
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:orientation="vertical"
++    android:minHeight="48dp"
++    android:gravity="center_vertical"
++    android:paddingStart="4dp"
++    android:paddingEnd="4dp"
++    android:paddingTop="8dp"
++    android:paddingBottom="8dp"
++    android:accessibilityHeading="true">
++    <TextView
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:id="@android:id/title"
++        style="@style/AxisSection" />
++</LinearLayout>
 diff --git a/app/src/main/res/layout/layout_axis_header.xml b/app/src/main/res/layout/layout_axis_header.xml
 new file mode 100644
 index 0000000..956a86d
@@ -9659,7 +9699,7 @@ index 79d38a8..47a82ab 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_group_item.xml b/app/src/main/res/layout/layout_group_item.xml
-index c78a303..66770eb 100644
+index c78a303..239b32c 100644
 --- a/app/src/main/res/layout/layout_group_item.xml
 +++ b/app/src/main/res/layout/layout_group_item.xml
 @@ -6,32 +6,35 @@
@@ -9792,8 +9832,13 @@ index c78a303..66770eb 100644
          <LinearLayout
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
-@@ -121,15 +130,26 @@
-                     android:maxLines="3" />
+@@ -118,18 +127,30 @@
+                     android:textSize="13sp"
+                     android:fontFamily="sans-serif"
+                     android:ellipsize="end"
+-                    android:maxLines="3" />
++                    android:maxLines="3"
++                    android:paddingStart="36dp" />
              </LinearLayout>
              <com.google.android.material.button.MaterialButton
 +                android:letterSpacing="0"
@@ -10968,10 +11013,10 @@ index 58378f2..3a92069 100644
      </LinearLayout>
  </ScrollView>
 diff --git a/app/src/main/res/layout/layout_profile.xml b/app/src/main/res/layout/layout_profile.xml
-index 498f983..cacdb48 100644
+index 498f983..15c480b 100644
 --- a/app/src/main/res/layout/layout_profile.xml
 +++ b/app/src/main/res/layout/layout_profile.xml
-@@ -6,117 +6,191 @@
+@@ -6,117 +6,192 @@
      android:id="@+id/content"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
@@ -11031,6 +11076,7 @@ index 498f983..cacdb48 100644
 +                <ImageView
 +                    android:layout_width="22dp"
 +                    android:layout_height="22dp"
++                    android:tint="@color/liquid_deep"
 +                    android:src="@drawable/obs_ic_check"
 +                    android:importantForAccessibility="no" />
 +            </LinearLayout>
@@ -11123,7 +11169,7 @@ index 498f983..cacdb48 100644
 +                        android:layout_width="@dimen/obs_target"
 +                        android:layout_height="@dimen/obs_target"
 +                        android:visibility="gone"
-+                        android:background="@drawable/flow_touch"
++                        android:background="@drawable/nova_card"
 +                        android:contentDescription="@string/v2_actions"
 +                        android:padding="12dp"
 +                        android:focusable="true"
@@ -11235,7 +11281,7 @@ index 498f983..cacdb48 100644
                      android:fontFamily="sans-serif"
                      android:ellipsize="end"
                      android:maxLines="3" />
-@@ -124,49 +198,14 @@
+@@ -124,49 +199,14 @@
                      android:id="@+id/traffic_text"
                      android:layout_width="wrap_content"
                      android:layout_height="wrap_content"
