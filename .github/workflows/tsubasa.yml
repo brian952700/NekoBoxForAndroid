@@ -26,74 +26,24 @@ jobs:
           git apply --whitespace=error flow.patch
           git apply --whitespace=error obsidian.patch
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.1.0/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.2.1/" nb4a.properties
           bash yamabiko.sh
       - name: Build pinned Xray for Android ARM64
         run: |
           set -eu
-          curl -fsSL --retry 3 https://proxy.golang.org/github.com/xtls/xray-core/@v/v1.260327.0.zip -o "$RUNNER_TEMP/xray.zip"
-          echo "fe816fc347cbb4996a308b648370f4dbda046946d9beef8034c3f6a753fb8a6a  $RUNNER_TEMP/xray.zip" | sha256sum -c -
+          curl -fsSL --retry 3 https://proxy.golang.org/github.com/xtls/xray-core/@v/v1.260327.1-0.20261231044821-b1ed35bdafa1.zip -o "$RUNNER_TEMP/xray.zip"
+          echo "c6c373d92051568858de78c78982f272e08d86ca8c6cffdeadaf6dc50e4e7e28  $RUNNER_TEMP/xray.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/xray.zip" -d "$RUNNER_TEMP"
-          src="$RUNNER_TEMP/github.com/xtls/xray-core@v1.260327.0"
+          src="$RUNNER_TEMP/github.com/xtls/xray-core@v1.260327.1-0.20261231044821-b1ed35bdafa1"
           mkdir -p app/src/main/assets/xray
           cp "$src/LICENSE" app/src/main/assets/xray/
-          echo 'https://github.com/XTLS/Xray-core/tree/d2758a023cd7f4174a5a5fa4ff66e487d4342ba0' > app/src/main/assets/xray/SOURCE
+          echo 'https://github.com/XTLS/Xray-core/tree/b1ed35bdafa1625a8764fe8df95009fc66df0841' > app/src/main/assets/xray/SOURCE
           cd "$src"
-          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so" ./main
+          export GOTOOLCHAIN=go1.27.5
+          # Xray's Android build uses anet (net.zoneCache) and requires this linker option.
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -checklinkname=0" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so" ./main
           go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/xray" ./main
-      - name: Identify native sources
-        id: native
-        run: echo "key=$({ git ls-tree HEAD buildScript libcore android114.patch neko114.patch; sha256sum libcore/build.sh buildScript/lib/core/arm64_bridge.py libcore/go.mod; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v5
-        id: core
-        with:
-          path: app/libs/libcore.aar
-          key: libcore-${{ steps.native.outputs.key }}-go126-core11411
-      - if: steps.core.outputs.cache-hit != 'true'
-        run: |
-          NB_ARM64_RELEASE=1 ./run lib core
-          unzip -p app/libs/libcore.aar jni/arm64-v8a/libgojni.so > "$RUNNER_TEMP/libgojni.so"
-          grep -aFq "1.14.11-neko-tsubasa" "$RUNNER_TEMP/libgojni.so"
-      - uses: actions/cache/save@v5
-        if: steps.core.outputs.cache-hit != 'true'
-        with:
-          path: app/libs/libcore.aar
-          key: libcore-${{ steps.native.outputs.key }}-go126-core11411
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build optimized Obsidian ARM64 release
-        run: |
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          ./run init action gradle
-          ./gradlew app:testOssReleaseUnitTest app:assembleOssRelease --max-workers=2
-          test -s app/build/outputs/mapping/ossRelease/mapping.txt
-          # Transport signature only. The stable private key never enters Actions.
-          tools="$ANDROID_HOME/build-tools/35.0.1"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/transport.p12" -storepass ephemeral -alias transport -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI transport"
-          mkdir dist
-          for abi in arm64-v8a; do
-            unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
-            "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
-            grep -F "versionName='2.1.0'" "$RUNNER_TEMP/badging"
-            grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
-            if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
-            unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
-            apk="$RUNNER_TEMP/release.apk"
-            "$tools/apksigner" sign --ks "$RUNNER_TEMP/transport.p12" --ks-pass pass:ephemeral --out "$apk" "$unsigned"
-            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libyamabiko.so"
-            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libxray.so"
-            if unzip -Z1 "$apk" | grep -E '^lib/(x86|armeabi)'; then exit 1; fi
-            "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
-            cp "$apk" "dist/NekoBox-Liquid-Tsubasa-$abi.apk"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NekoBox-Liquid-Tsubasa-CI
-          path: dist/*.apk
-      - name: Record APK digests for local permanent signing
-        run: |
-          sha256sum dist/*.apk >> "$GITHUB_STEP_SUMMARY"
-          echo 'CI APKs are temporary. Install only locally signed packages.' >> "$GITHUB_STEP_SUMMARY"
-
+          "$RUNNER_TEMP/xray" version | grep -F 'Xray 26.12.31 '
       - name: Validate generated VLESS XHTTP TLS and REALITY configurations
         run: |
           set -eu
@@ -122,7 +72,11 @@ jobs:
           ./xray x25519 > keys
           java -cp .:json.jar Probe "$(awk '/PublicKey/{print $NF}' keys)"
           for cfg in client-*.json; do ./xray run -test -config "$cfg"; done
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 -subj /CN=demo.test -addext subjectAltName=DNS:demo.test
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 1 -subj /CN=LoopbackTestCA -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign
+          openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out leaf.csr -subj /CN=demo.test
+          printf '%s\n' 'subjectAltName=DNS:demo.test' 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'keyUsage=critical,digitalSignature,keyEncipherment' > leaf.ext
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out cert.pem -days 1 -extfile leaf.ext
+          openssl verify -CAfile ca.pem -verify_hostname demo.test cert.pem
           cat > origin.go <<'GO'
           package main
           import ("net/http";"log";"crypto/tls")
@@ -132,10 +86,14 @@ jobs:
           }
           GO
           go build -o origin origin.go
-          export SSL_CERT_FILE="$PWD/cert.pem"
           python3 - <<'PY'
           import json,subprocess as sp,time,pathlib,sys
           from contextlib import ExitStack
+          # Xray ships a root bundle. Trust the disposable CA only in this test copy.
+          test=json.loads(pathlib.Path('client-tls-auto.json').read_text())
+          tlsClient=test['outbounds'][0]['streamSettings']['tlsSettings']
+          tlsClient['certificates']=[{'usage':'verify','certificateFile':'ca.pem'}]
+          pathlib.Path('local-tls-auto.json').write_text(json.dumps(test))
           root=pathlib.Path('site')
           root.mkdir(exist_ok=True)
           (root/'index.html').write_text('xhttp-ok')
@@ -151,9 +109,13 @@ jobs:
                   tls={'certificates':[{'certificateFile':'cert.pem','keyFile':'key.pem'}],'alpn':['h2','http/1.1']}
                   reality={'target':'127.0.0.1:19444','serverNames':['demo.test'],'privateKey':secret,'shortIds':['1234']}
                   stream={'network':'xhttp','security':sec,'xhttpSettings':{'path':'/demo','host':'demo.test'},sec+'Settings':tls if sec=='tls' else reality}
-                  inbound={'listen':'127.0.0.1','port':19443,'protocol':'vless','settings':{'decryption':'none','clients':[{'id':'00112233-4455-4677-8899-aabbccddeeff'}]},'streamSettings':stream}
-                  pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[{'protocol':'freedom'}]}))
-                  for file in ['server.json','client-'+sec+'-auto.json']:
+                  inbound={'listen':'127.0.0.1','port':19443,'protocol':'vless','settings':{'decryption':'none','users':[{'id':'00112233-4455-4677-8899-aabbccddeeff'}]},'streamSettings':stream}
+                  # The isolated test VLESS server may only reach the loopback HTTP fixture.
+                  fixture={'action':'allow','network':'tcp','ip':['127.0.0.1/32'],'port':'19280'}
+                  direct={'protocol':'freedom','settings':{'firewall':[fixture,{'action':'block'}]}}
+                  pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[direct]}))
+                  client='local-tls-auto.json' if sec=='tls' else 'client-reality-auto.json'
+                  for file in ['server.json',client]:
                       start(stack,['./xray','run','-config',file])
                   time.sleep(2)
                   result=sp.check_output(['curl','--noproxy','','--socks5-hostname','127.0.0.1:19080','-fsS','--max-time','20','http://127.0.0.1:19280/'])
@@ -163,4 +125,57 @@ jobs:
           PY
           test -s client-reality-auto.json
           test -f xhttp-ok
-
+      - name: Identify native sources
+        id: native
+        run: echo "key=$({ git ls-tree HEAD buildScript libcore android114.patch neko114.patch; sha256sum libcore/build.sh buildScript/lib/core/arm64_bridge.py buildScript/lib/core/get_source.sh buildScript/lib/core/get_source_env.sh libcore/go.mod libcore/go.sum; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v5
+        id: core
+        with:
+          path: app/libs/libcore.aar
+          key: libcore-${{ steps.native.outputs.key }}-go126-core11413
+      - if: steps.core.outputs.cache-hit != 'true'
+        run: |
+          NB_ARM64_RELEASE=1 ./run lib core
+      - name: Verify bundled sing-box on both fresh and cached builds
+        run: |
+          unzip -p app/libs/libcore.aar jni/arm64-v8a/libgojni.so > "$RUNNER_TEMP/libgojni.so"
+          grep -aFq "1.14.13-neko-tsubasa" "$RUNNER_TEMP/libgojni.so"
+      - uses: actions/cache/save@v5
+        if: steps.core.outputs.cache-hit != 'true'
+        with:
+          path: app/libs/libcore.aar
+          key: libcore-${{ steps.native.outputs.key }}-go126-core11413
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build optimized Obsidian ARM64 release
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          ./run init action gradle
+          ./gradlew app:testOssReleaseUnitTest app:assembleOssRelease --max-workers=2
+          test -s app/build/outputs/mapping/ossRelease/mapping.txt
+          # Transport signature only. The stable private key never enters Actions.
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/transport.p12" -storepass ephemeral -alias transport -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI transport"
+          mkdir dist
+          for abi in arm64-v8a; do
+            unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
+            "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
+            grep -F "versionName='2.2.1'" "$RUNNER_TEMP/badging"
+            grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
+            if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
+            unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
+            apk="$RUNNER_TEMP/release.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/transport.p12" --ks-pass pass:ephemeral --out "$apk" "$unsigned"
+            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libyamabiko.so"
+            unzip -Z1 "$apk" | grep -Fx "lib/$abi/libxray.so"
+            if unzip -Z1 "$apk" | grep -E '^lib/(x86|armeabi)'; then exit 1; fi
+            "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
+            cp "$apk" "dist/NekoBox-Liquid-Tsubasa-$abi.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoBox-Liquid-Tsubasa-CI
+          path: dist/*.apk
+      - name: Record APK digests for local permanent signing
+        run: |
+          sha256sum dist/*.apk >> "$GITHUB_STEP_SUMMARY"
+          echo 'CI APKs are temporary. Install only locally signed packages.' >> "$GITHUB_STEP_SUMMARY"
