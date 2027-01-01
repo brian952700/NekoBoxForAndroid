@@ -110,7 +110,10 @@ jobs:
                   reality={'target':'127.0.0.1:19444','serverNames':['demo.test'],'privateKey':secret,'shortIds':['1234']}
                   stream={'network':'xhttp','security':sec,'xhttpSettings':{'path':'/demo','host':'demo.test'},sec+'Settings':tls if sec=='tls' else reality}
                   inbound={'listen':'127.0.0.1','port':19443,'protocol':'vless','settings':{'decryption':'none','users':[{'id':'00112233-4455-4677-8899-aabbccddeeff'}]},'streamSettings':stream}
-                  pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[{'protocol':'freedom'}]}))
+                  # The isolated test VLESS server may only reach the loopback HTTP fixture.
+                  fixture={'action':'allow','network':'tcp','ip':['127.0.0.1/32'],'port':'19280'}
+                  direct={'protocol':'freedom','settings':{'firewall':[fixture,{'action':'block'}]}}
+                  pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[direct]}))
                   client='local-tls-auto.json' if sec=='tls' else 'client-reality-auto.json'
                   for file in ['server.json',client]:
                       start(stack,['./xray','run','-config',file])
