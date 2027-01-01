@@ -25,8 +25,34 @@ jobs:
           git apply --whitespace=error liquid.patch
           git apply --whitespace=error flow.patch
           git apply --whitespace=error obsidian.patch
+      - name: Verify all three stable releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '| Core | Pinned | Latest stable |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| --- | --- | --- |' >> "$GITHUB_STEP_SUMMARY"
+          failed=0
+          check_release() {
+            local repo=$1 pin=$2 redirect latest
+            redirect=$(curl -fsS --retry 3 --max-time 30 -o /dev/null -w '%{redirect_url}' "https://github.com/$repo/releases/latest") || redirect=
+            latest=${redirect##*/}
+            echo "| $repo | $pin | ${latest:-unavailable} |" >> "$GITHUB_STEP_SUMMARY"
+            echo "$repo pinned=$pin latest=$latest"
+            if [[ -z "$latest" || "$pin" != "$latest" ]]; then
+              echo "::error::Review $repo stable tag and checksum before release"
+              failed=1
+            fi
+          }
+          check_release SagerNet/sing-box v1.14.13
+          check_release XTLS/Xray-core v26.12.31
+          check_release AFK-in-RL/yamabiko v314.72
+          test "$failed" = 0
+          grep -F -- '--branch v1.14.13 ' buildScript/lib/core/get_source.sh
+          grep -F '/tags/v314.72 ' yamabiko.sh
+      - name: Build and validate ARM64 Yamabiko
+        run: |
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.2.1/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.2.2/" nb4a.properties
           bash yamabiko.sh
       - name: Build pinned Xray for Android ARM64
         run: |
@@ -159,7 +185,7 @@ jobs:
           for abi in arm64-v8a; do
             unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
             "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
-            grep -F "versionName='2.2.1'" "$RUNNER_TEMP/badging"
+            grep -F "versionName='2.2.2'" "$RUNNER_TEMP/badging"
             grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
             if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
             unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
@@ -169,6 +195,7 @@ jobs:
             unzip -Z1 "$apk" | grep -Fx "lib/$abi/libxray.so"
             if unzip -Z1 "$apk" | grep -E '^lib/(x86|armeabi)'; then exit 1; fi
             "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$apk"
+            unzip -p "$apk" "lib/$abi/libyamabiko.so" | cmp - "app/src/main/jniLibs/$abi/libyamabiko.so"
             cp "$apk" "dist/NekoBox-Liquid-Tsubasa-$abi.apk"
           done
       - uses: actions/upload-artifact@v4
