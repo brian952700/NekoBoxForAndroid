@@ -395,7 +395,7 @@ index cded1ca..b43616a 100644
      fun close(scope: CoroutineScope) {
          cancel()
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/SagerConnection.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/SagerConnection.kt
-index 97ff4b8..33921f6 100644
+index 97ff4b8..4584cb8 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/bg/SagerConnection.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/bg/SagerConnection.kt
 @@ -33,6 +33,8 @@ class SagerConnection(
@@ -407,20 +407,84 @@ index 97ff4b8..33921f6 100644
  
          var restartingApp = false
      }
+@@ -107,6 +109,7 @@ class SagerConnection(
+     var service: ISagerNetService? = null
+ 
+     fun updateConnectionId(id: Int) {
++        if (connectionId == id) return
+         connectionId = id
+         try {
+             service?.registerCallback(serviceCallback, id)
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt
-index 0ac84ac..5c4b682 100644
+index 0ac84ac..94b4ba4 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/bg/ServiceNotification.kt
-@@ -53,7 +53,7 @@ class ServiceNotification(
+@@ -53,43 +53,29 @@ class ServiceNotification(
          }
      }
  
 -    var listenPostSpeed = true
 +    @Volatile var listenPostSpeed = SagerNet.power.isInteractive
++
++    private var lastSpeedLabel: String? = null
++    private var lastTotalLabel: String? = null
  
      suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
-         useBuilder {
-@@ -178,9 +178,8 @@ class ServiceNotification(
+-        useBuilder {
+-            if (showDirectSpeed) {
+-                val speedDetail = (service as Context).getString(
+-                    R.string.speed_detail, service.getString(
+-                        R.string.speed, Formatter.formatFileSize(service, stats.txRateProxy)
+-                    ), service.getString(
+-                        R.string.speed, Formatter.formatFileSize(service, stats.rxRateProxy)
+-                    ), service.getString(
+-                        R.string.speed,
+-                        Formatter.formatFileSize(service, stats.txRateDirect)
+-                    ), service.getString(
+-                        R.string.speed,
+-                        Formatter.formatFileSize(service, stats.rxRateDirect)
+-                    )
+-                )
+-                it.setStyle(NotificationCompat.BigTextStyle().bigText(speedDetail))
+-                it.setContentText(speedDetail)
+-            } else {
+-                val speedSimple = (service as Context).getString(
+-                    R.string.traffic, service.getString(
+-                        R.string.speed, Formatter.formatFileSize(service, stats.txRateProxy)
+-                    ), service.getString(
+-                        R.string.speed, Formatter.formatFileSize(service, stats.rxRateProxy)
+-                    )
+-                )
+-                it.setContentText(speedSimple)
+-            }
+-            it.setSubText(
+-                service.getString(
+-                    R.string.traffic,
+-                    Formatter.formatFileSize(service, stats.txTotal),
+-                    Formatter.formatFileSize(service, stats.rxTotal)
+-                )
+-            )
++        val context = service as Context
++        fun rate(bytes: Long) = context.getString(R.string.speed, Formatter.formatFileSize(context, bytes))
++        val speed = if (showDirectSpeed) {
++            context.getString(R.string.speed_detail, rate(stats.txRateProxy), rate(stats.rxRateProxy),
++                rate(stats.txRateDirect), rate(stats.rxRateDirect))
++        } else {
++            context.getString(R.string.traffic, rate(stats.txRateProxy), rate(stats.rxRateProxy))
++        }
++        val total = context.getString(R.string.traffic,
++            Formatter.formatFileSize(context, stats.txTotal), Formatter.formatFileSize(context, stats.rxTotal))
++        buildLock.withLock {
++            if (speed == lastSpeedLabel && total == lastTotalLabel) return
++            if (showDirectSpeed) builder.setStyle(NotificationCompat.BigTextStyle().bigText(speed))
++            builder.setContentText(speed)
++            builder.setSubText(total)
++            lastSpeedLabel = speed
++            lastTotalLabel = total
+         }
+         update()
+     }
+@@ -178,9 +164,8 @@ class ServiceNotification(
      }
  
      override fun onReceive(context: Context, intent: Intent) {
@@ -432,7 +496,7 @@ index 0ac84ac..5c4b682 100644
      }
  
  
-@@ -205,11 +204,15 @@ class ServiceNotification(
+@@ -205,11 +190,15 @@ class ServiceNotification(
              }
          }
  
@@ -613,17 +677,27 @@ index 9758a5c..74e71d4 100644
  }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/Sampling.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/Sampling.kt
 new file mode 100644
-index 0000000..3f43c85
+index 0000000..a3a0128
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/Sampling.kt
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,39 @@
 +package io.nekohasekai.sagernet.bg.proto
 +
 +/** Timing is independent from forwarding and never acquires a wake lock. */
 +object Sampling {
 +    fun interval(mode: String, base: Long, interactive: Boolean, home: Boolean,
-+                 nodes: Boolean, idle: Boolean): Long {
++                 nodes: Boolean, idle: Boolean, sustainedIdle: Boolean = false): Long {
 +        if (base <= 0L) return 0L
++        // Keep user-selected live sampling intact. Back off only after repeated
++        // idle intervals. Screen, page and selector changes wake the loop immediately.
++        if (mode != "fast" && idle && sustainedIdle) {
++            return maxOf(base, when {
++                !interactive -> 120000L
++                home -> if (mode == "eco") 5000L else 2000L
++                nodes -> if (mode == "eco") 10000L else 5000L
++                else -> 45000L
++            })
++        }
 +        val floor = when (mode) {
 +            "fast" -> if (interactive) base else 5000L
 +            "eco" -> when {
@@ -659,7 +733,7 @@ index bc69071..b7927f4 100644
      }
  
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficLooper.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficLooper.kt
-index 2d4bf73..0c00522 100644
+index 2d4bf73..92c676c 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficLooper.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficLooper.kt
 @@ -11,6 +11,7 @@ import io.nekohasekai.sagernet.fmt.TAG_PROXY
@@ -670,7 +744,7 @@ index 2d4bf73..0c00522 100644
  
  class TrafficLooper
      (
-@@ -21,56 +22,66 @@ class TrafficLooper
+@@ -21,63 +22,75 @@ class TrafficLooper
      private val idMap = mutableMapOf<Long, TrafficUpdater.TrafficLooperData>() // id to 1 data
      private val tagMap = mutableMapOf<String, TrafficUpdater.TrafficLooperData>() // tag to 1 data
  
@@ -773,7 +847,16 @@ index 2d4bf73..0c00522 100644
          }
          selectorNowFakeTag = newData.tag
          selectorNowId = id
-@@ -86,21 +97,30 @@ class TrafficLooper
+         newData.apply {
+             tag = TAG_PROXY
++            lastUpdate = android.os.SystemClock.elapsedRealtime()
+             ignore = false
+         }
++        updater?.reindex()
+     }
+ 
+     private suspend fun loop() {
+@@ -86,21 +99,30 @@ class TrafficLooper
          val profileTrafficStatistics = DataStore.profileTrafficStatistics
          if (delayMs == 0L) return
  
@@ -782,7 +865,8 @@ index 2d4bf73..0c00522 100644
 +        val mode = DataStore.samplingMode
  
          // for display
-         val itemBypass = TrafficUpdater.TrafficLooperData(tag = TAG_BYPASS)
+-        val itemBypass = TrafficUpdater.TrafficLooperData(tag = TAG_BYPASS)
++        val itemBypass = TrafficUpdater.TrafficLooperData(tag = TAG_BYPASS, ignore = !showDirectSpeed)
  
 -        while (sc.isActive) {
 -            proxy = data.proxy
@@ -810,7 +894,7 @@ index 2d4bf73..0c00522 100644
                  idMap.clear()
                  idMap[-1] = itemBypass
                  //
-@@ -122,17 +142,16 @@ class TrafficLooper
+@@ -122,17 +144,17 @@ class TrafficLooper
                      }
                  }
                  if (proxy.config.selectorGroupId >= 0L) {
@@ -819,8 +903,10 @@ index 2d4bf73..0c00522 100644
                  }
                  //
 -                trafficUpdater = TrafficUpdater(
+-                    box = proxy.box, items = idMap.values.toList()
 +                updater = TrafficUpdater(
-                     box = proxy.box, items = idMap.values.toList()
++                    counter = TrafficUpdater.Counter { tag, direction -> proxy.box.queryStats(tag, direction) },
++                    items = idMap.values.toList()
                  )
                  proxy.box.setV2rayStats(tags.joinToString("\n"))
              }
@@ -831,7 +917,7 @@ index 2d4bf73..0c00522 100644
  
              // add all non-bypass to "main"
              var mainTxRate = 0L
-@@ -155,33 +174,44 @@ class TrafficLooper
+@@ -155,33 +177,45 @@ class TrafficLooper
                  if (showDirectSpeed) itemBypass.txRate else 0L,
                  if (showDirectSpeed) itemBypass.rxRate else 0L,
                  mainTx,
@@ -852,7 +938,7 @@ index 2d4bf73..0c00522 100644
 +            val home = clients.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
 +            val nodes = clients.containsValue(SagerConnection.CONNECTION_ID_NODES)
 +            val interactive = data.notification?.listenPostSpeed == true
-+            val ms = Sampling.interval(mode, delayMs, interactive, home, nodes, idleSamples >= 4)
++            val ms = Sampling.interval(mode, delayMs, interactive, home, nodes, idleSamples >= 4, idleSamples >= 8)
 +            if (interactive && data.state == BaseService.State.Connected) {
 +                val changes = if (nodes && profileTrafficStatistics) idMap.mapNotNull { (id, v) ->
 +                    val last = totals[id]
@@ -876,7 +962,7 @@ index 2d4bf73..0c00522 100644
                      }
 +                    if (screen == SagerConnection.CONNECTION_ID_NODES) changes.forEach { b.cbTrafficUpdate(it) }
                  }
-+                if (changed) data.notification?.postNotificationSpeedUpdate(speed)
++                if (speed != lastSpeed) data.notification?.postNotificationSpeedUpdate(speed)
 +                lastSpeed = speed
              }
 -
@@ -886,7 +972,8 @@ index 2d4bf73..0c00522 100644
 +            ms
 +            }.let { interval ->
 +                if (withTimeoutOrNull(interval) { signal.receive() } != null) {
-+                    lastSpeed = null
++                    // wake() requests fresh UI callbacks, even when the notification is unchanged.
++                    refresh.set(true)
 +                    totals.clear()
 +                    idleSamples = 0
 +                }
@@ -898,10 +985,26 @@ index 2d4bf73..0c00522 100644
  }
 \ No newline at end of file
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficUpdater.kt b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficUpdater.kt
-index c13869c..cc70aa0 100644
+index c13869c..5309f33 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficUpdater.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/bg/proto/TrafficUpdater.kt
-@@ -14,16 +14,16 @@ class TrafficUpdater(
+@@ -1,10 +1,14 @@
+ package io.nekohasekai.sagernet.bg.proto
+ 
+ class TrafficUpdater(
+-    private val box: libcore.BoxInstance,
++    private val counter: Counter,
+     val items: List<TrafficLooperData>, // contain "bypass"
+ ) {
+ 
++    fun interface Counter {
++        fun read(tag: String, direction: String): Long
++    }
++
+     class TrafficLooperData(
+         // Don't associate proxyEntity
+         var tag: String,
+@@ -14,57 +18,34 @@ class TrafficUpdater(
          var rxBase: Long = 0,
          var txRate: Long = 0,
          var rxRate: Long = 0,
@@ -910,28 +1013,75 @@ index c13869c..cc70aa0 100644
          var ignore: Boolean = false,
      )
  
-     private fun updateOne(item: TrafficLooperData): TrafficLooperData {
-         // last update
+-    private fun updateOne(item: TrafficLooperData): TrafficLooperData {
+-        // last update
 -        val now = System.currentTimeMillis()
-+        val now = android.os.SystemClock.elapsedRealtime()
-         val interval = now - item.lastUpdate
-         item.lastUpdate = now
+-        val interval = now - item.lastUpdate
+-        item.lastUpdate = now
 -        if (interval <= 0) return item.apply {
-+        if (interval < 0) return item.apply {
-             rxRate = 0
-             txRate = 0
-         }
-@@ -35,8 +35,8 @@ class TrafficUpdater(
-         // add diff
-         item.rx += rx
-         item.tx += tx
+-            rxRate = 0
+-            txRate = 0
+-        }
+-
+-        // query
+-        val tx = box.queryStats(item.tag, "uplink")
+-        val rx = box.queryStats(item.tag, "downlink")
++    // Rebuild only when the selector changes, under TrafficLooper's lock.
++    // Reading a native counter drains it. Each tag must be read exactly once.
++    private var active = groups()
+ 
+-        // add diff
+-        item.rx += rx
+-        item.tx += tx
 -        item.rxRate = rx * 1000 / interval
 -        item.txRate = tx * 1000 / interval
-+        item.rxRate = rx * 1000 / interval.coerceAtLeast(1L)
-+        item.txRate = tx * 1000 / interval.coerceAtLeast(1L)
++    private fun groups() = items.filterNot { it.ignore }.groupBy { it.tag }.values
++        .map { it.toTypedArray() }.toTypedArray()
  
-         // return diff
-         return TrafficLooperData(
+-        // return diff
+-        return TrafficLooperData(
+-            tag = item.tag,
+-            rx = rx,
+-            tx = tx,
+-            rxRate = item.rxRate,
+-            txRate = item.txRate,
+-        )
++    fun reindex() {
++        active = groups()
+     }
+ 
+-    suspend fun updateAll() {
+-        val updated = mutableMapOf<String, TrafficLooperData>() // diffs
+-        items.forEach { item ->
+-            if (item.ignore) return@forEach
+-            var diff = updated[item.tag]
+-            // query a tag only once
+-            if (diff == null) {
+-                diff = updateOne(item)
+-                updated[item.tag] = diff
+-            } else {
+-                item.rx += diff.rx
+-                item.tx += diff.tx
+-                item.rxRate = diff.rxRate
+-                item.txRate = diff.txRate
++    fun updateAll(now: Long = android.os.SystemClock.elapsedRealtime()) {
++        for (group in active) {
++            val first = group[0]
++            val tx = counter.read(first.tag, "uplink")
++            val rx = counter.read(first.tag, "downlink")
++            for (item in group) {
++                val interval = (now - item.lastUpdate).coerceAtLeast(1L)
++                item.lastUpdate = now
++                item.rx += rx
++                item.tx += tx
++                item.rxRate = rx * 1000 / interval
++                item.txRate = tx * 1000 / interval
+             }
+         }
+-//        Logs.d(JavaUtil.gson.toJson(items))
+-//        Logs.d(JavaUtil.gson.toJson(updated))
+     }
+ }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt b/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
 index 06bb501..f2bd805 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/database/DataStore.kt
@@ -1521,7 +1671,7 @@ index 0000000..a57fc8e
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
-index bc05b22..6db2c84 100644
+index bc05b22..eaedc72 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 @@ -10,7 +10,6 @@ import android.os.PowerManager
@@ -1614,7 +1764,7 @@ index bc05b22..6db2c84 100644
 -                                .subText(Libcore.versionBox())
 -                                .setOnClickAction { }
 +                                .text(getString(R.string.version_x, "sing-box + Xray"))
-+                                .subText(Libcore.versionBox() + "\nXray 26.12.31\nYamabiko 313.05")
++                                .subText(Libcore.versionBox() + "\nXray 26.12.31\nYamabiko 314.72")
                                  .build())
                          .addItem(
                              MaterialAboutActionItem.Builder()
@@ -2121,7 +2271,7 @@ index 0000000..f219fd3
 +    return true
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..c687ddf 100644
+index 8fc502e..4b06c37 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 @@ -95,7 +95,10 @@ import io.nekohasekai.sagernet.widget.UndoSnackbarManager
@@ -2144,7 +2294,19 @@ index 8fc502e..c687ddf 100644
  
      fun getCurrentGroupFragment(): GroupFragment? {
          return try {
-@@ -152,7 +155,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -143,16 +146,15 @@ class ConfigurationFragment @JvmOverloads constructor(
+     }
+ 
+     val updateSelectedCallback = object : ViewPager2.OnPageChangeCallback() {
+-        override fun onPageScrolled(
+-            position: Int, positionOffset: Float, positionOffsetPixels: Int
+-        ) {
+-            if (adapter.groupList.size > position) {
+-                DataStore.selectedGroup = adapter.groupList[position].id
+-            }
++        override fun onPageSelected(position: Int) {
++            val id = adapter.groupList.getOrNull(position)?.id ?: return
++            if (DataStore.selectedGroup != id) DataStore.selectedGroup = id
          }
      }
  
@@ -2154,7 +2316,7 @@ index 8fc502e..c687ddf 100644
          getCurrentGroupFragment()?.adapter?.filter(query)
          return false
      }
-@@ -172,6 +177,14 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -172,6 +174,14 @@ class ConfigurationFragment @JvmOverloads constructor(
          }
      }
  
@@ -2169,7 +2331,7 @@ index 8fc502e..c687ddf 100644
      override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
          super.onViewCreated(view, savedInstanceState)
          if (select) view.findViewById<View>(R.id.flow_shelf).visibility = View.GONE
-@@ -180,7 +193,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -180,7 +190,9 @@ class ConfigurationFragment @JvmOverloads constructor(
          }
  
          if (!select) {
@@ -2179,7 +2341,7 @@ index 8fc502e..c687ddf 100644
              toolbar.setOnMenuItemClickListener(this)
              view.findViewById<View>(R.id.flow_scan).setOnClickListener { toolbar.menu.findItem(R.id.action_scan_qr_code)?.let { onMenuItemClick(it) } }
              view.findViewById<View>(R.id.flow_clip).setOnClickListener { toolbar.menu.findItem(R.id.action_import_clipboard)?.let { onMenuItemClick(it) } }
-@@ -188,6 +203,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -188,6 +200,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          } else {
              toolbar.setTitle(titleRes)
              toolbar.setNavigationIcon(R.drawable.ic_navigation_close)
@@ -2187,7 +2349,7 @@ index 8fc502e..c687ddf 100644
              toolbar.setNavigationOnClickListener {
                  requireActivity().finish()
              }
-@@ -199,7 +215,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -199,7 +212,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              searchView.maxWidth = Int.MAX_VALUE
  
              searchView.setOnQueryTextFocusChangeListener { _, hasFocus ->
@@ -2196,7 +2358,7 @@ index 8fc502e..c687ddf 100644
                      cancelSearch(searchView)
                  }
              }
-@@ -212,7 +228,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -212,7 +225,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          GroupManager.addListener(adapter)
  
          groupPager.adapter = adapter
@@ -2205,7 +2367,7 @@ index 8fc502e..c687ddf 100644
  
          TabLayoutMediator(tabLayout, groupPager) { tab, position ->
              if (adapter.groupList.size > position) {
-@@ -514,10 +530,11 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -514,10 +527,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                                  .setMessage(R.string.delete_confirm_prompt)
                                  .setPositiveButton(R.string.yes) { _, _ ->
                                      for (profile in toClear) {
@@ -2218,7 +2380,7 @@ index 8fc502e..c687ddf 100644
                                                  configurationList.remove(profile.id)
                                                  notifyItemRemoved(index)
                                              }
-@@ -566,10 +583,11 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -566,10 +580,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                                  )
                                  .setPositiveButton(R.string.yes) { _, _ ->
                                      for (profile in toClear) {
@@ -2231,7 +2393,7 @@ index 8fc502e..c687ddf 100644
                                                  configurationList.remove(profile.id)
                                                  notifyItemRemoved(index)
                                              }
-@@ -656,19 +674,19 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -656,19 +671,19 @@ class ConfigurationFragment @JvmOverloads constructor(
  
                      1 -> {
                          profileStatusText = getString(R.string.available, profile.ping)
@@ -2254,7 +2416,7 @@ index 8fc502e..c687ddf 100644
                      }
                  }
  
-@@ -911,15 +929,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -911,15 +926,20 @@ class ConfigurationFragment @JvmOverloads constructor(
          ProfileManager.Listener,
          GroupManager.Listener {
  
@@ -2279,7 +2441,7 @@ index 8fc502e..c687ddf 100644
  
              runOnDefaultDispatcher {
                  var newGroupList = ArrayList(SagerDatabase.groupDao.allGroups())
-@@ -933,28 +956,22 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -933,28 +953,22 @@ class ConfigurationFragment @JvmOverloads constructor(
                      }
                  }
  
@@ -2317,7 +2479,7 @@ index 8fc502e..c687ddf 100644
                              groupPager.registerOnPageChangeCallback(updateSelectedCallback)
                          }
                      }
-@@ -973,7 +990,6 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -973,7 +987,6 @@ class ConfigurationFragment @JvmOverloads constructor(
          override fun createFragment(position: Int): Fragment {
              return GroupFragment().apply {
                  proxyGroup = groupList[position]
@@ -2325,7 +2487,7 @@ index 8fc502e..c687ddf 100644
                  if (position == selectedGroupIndex) {
                      selected = true
                  }
-@@ -990,7 +1006,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -990,7 +1003,9 @@ class ConfigurationFragment @JvmOverloads constructor(
  
          override suspend fun groupAdd(group: ProxyGroup) {
              tabLayout.post {
@@ -2335,7 +2497,7 @@ index 8fc502e..c687ddf 100644
  
                  if (groupList.any { !it.ungrouped }) tabLayout.post {
                      tabLayout.visibility = View.VISIBLE
-@@ -1002,20 +1020,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1002,20 +1017,20 @@ class ConfigurationFragment @JvmOverloads constructor(
          }
  
          override suspend fun groupRemoved(groupId: Long) {
@@ -2362,7 +2524,7 @@ index 8fc502e..c687ddf 100644
                  tabLayout.getTabAt(index)?.text = group.displayName()
              }
          }
-@@ -1023,7 +1041,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1023,7 +1038,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          override suspend fun groupUpdated(groupId: Long) = Unit
  
          override suspend fun onAdd(profile: ProxyEntity) {
@@ -2371,7 +2533,7 @@ index 8fc502e..c687ddf 100644
                  DataStore.selectedGroup = profile.groupId
                  reload()
              }
-@@ -1034,7 +1052,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1034,7 +1049,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = Unit
  
          override suspend fun onRemoved(groupId: Long, profileId: Long) {
@@ -2380,7 +2542,7 @@ index 8fc502e..c687ddf 100644
              if (group.ungrouped && SagerDatabase.proxyDao.countByGroup(groupId) == 0L) {
                  reload()
              }
-@@ -1051,7 +1069,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1051,7 +1066,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              container: ViewGroup?,
              savedInstanceState: Bundle?,
          ): View {
@@ -2389,7 +2551,7 @@ index 8fc502e..c687ddf 100644
          }
  
          lateinit var undoManager: UndoSnackbarManager<ProxyEntity>
-@@ -1070,7 +1088,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1070,7 +1085,7 @@ class ConfigurationFragment @JvmOverloads constructor(
  
              savedInstanceState?.getParcelable<ProxyGroup>("proxyGroup")?.also {
                  proxyGroup = it
@@ -2398,7 +2560,7 @@ index 8fc502e..c687ddf 100644
              }
          }
  
-@@ -1081,6 +1099,40 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1081,6 +1096,40 @@ class ConfigurationFragment @JvmOverloads constructor(
  
          lateinit var layoutManager: LinearLayoutManager
          lateinit var configurationListView: RecyclerView
@@ -2439,9 +2601,22 @@ index 8fc502e..c687ddf 100644
  
          val select by lazy {
              try {
-@@ -1111,7 +1163,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1102,16 +1151,16 @@ class ConfigurationFragment @JvmOverloads constructor(
+         override fun onResume() {
+             super.onResume()
+ 
+-            if (::configurationListView.isInitialized && configurationListView.size == 0) {
+-                configurationListView.adapter = adapter
+-                runOnDefaultDispatcher {
+-                    adapter?.reloadProfiles()
+-                }
+-            } else if (!::configurationListView.isInitialized) {
++            if (!::configurationListView.isInitialized) {
                  onViewCreated(requireView(), null)
              }
++            if (!::configurationListView.isInitialized) return
++            if (configurationListView.adapter !== adapter) configurationListView.adapter = adapter
++            adapter?.ensureLoaded()
              checkOrderMenu()
 -            configurationListView.requestFocus()
 +            val query = (parentFragment as? ConfigurationFragment)?.activeQuery.orEmpty()
@@ -2450,7 +2625,7 @@ index 8fc502e..c687ddf 100644
          }
  
          fun checkOrderMenu() {
-@@ -1136,8 +1190,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1136,8 +1185,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
              }
  
@@ -2472,7 +2647,7 @@ index 8fc502e..c687ddf 100644
                  runOnDefaultDispatcher {
                      proxyGroup.order = order
                      GroupManager.updateGroup(proxyGroup)
-@@ -1171,7 +1237,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1171,7 +1232,9 @@ class ConfigurationFragment @JvmOverloads constructor(
              ProfileManager.addListener(adapter!!)
              GroupManager.addListener(adapter!!)
              configurationListView.adapter = adapter
@@ -2483,7 +2658,7 @@ index 8fc502e..c687ddf 100644
  
              if (!select) {
  
-@@ -1190,7 +1258,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1190,7 +1253,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                      override fun getDragDirs(
                          recyclerView: RecyclerView,
                          viewHolder: RecyclerView.ViewHolder,
@@ -2492,7 +2667,7 @@ index 8fc502e..c687ddf 100644
  
                      override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                      }
-@@ -1199,10 +1267,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1199,10 +1262,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                          recyclerView: RecyclerView,
                          viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
                      ): Boolean {
@@ -2505,7 +2680,7 @@ index 8fc502e..c687ddf 100644
                      }
  
                      override fun clearView(
-@@ -1219,15 +1286,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1219,15 +1281,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          }
  
          override fun onDestroy() {
@@ -2521,7 +2696,7 @@ index 8fc502e..c687ddf 100644
          }
  
          inner class ConfigurationAdapter : RecyclerView.Adapter<ConfigurationHolder>(),
-@@ -1240,7 +1299,8 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1240,7 +1294,8 @@ class ConfigurationFragment @JvmOverloads constructor(
              }
  
              var configurationIdList: MutableList<Long> = mutableListOf()
@@ -2531,7 +2706,7 @@ index 8fc502e..c687ddf 100644
  
              private fun getItem(profileId: Long): ProxyEntity {
                  var profile = configurationList[profileId]
-@@ -1280,50 +1340,64 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1280,50 +1335,64 @@ class ConfigurationFragment @JvmOverloads constructor(
                  return configurationIdList.size
              }
  
@@ -2632,7 +2807,7 @@ index 8fc502e..c687ddf 100644
                  configurationIdList.removeAt(pos)
                  notifyItemRemoved(pos)
              }
-@@ -1331,9 +1405,12 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1331,9 +1400,12 @@ class ConfigurationFragment @JvmOverloads constructor(
              override fun undo(actions: List<Pair<Int, ProxyEntity>>) {
                  for ((index, item) in actions) {
                      configurationListView.post {
@@ -2647,7 +2822,7 @@ index 8fc502e..c687ddf 100644
                      }
                  }
              }
-@@ -1354,65 +1431,46 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1354,65 +1426,46 @@ class ConfigurationFragment @JvmOverloads constructor(
                      if (::undoManager.isInitialized) {
                          undoManager.flush()
                      }
@@ -2735,7 +2910,7 @@ index 8fc502e..c687ddf 100644
                  }
              }
  
-@@ -1427,49 +1485,113 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1427,49 +1480,134 @@ class ConfigurationFragment @JvmOverloads constructor(
  
              override suspend fun groupUpdated(groupId: Long) {
                  if (groupId != proxyGroup.id) return
@@ -2749,37 +2924,23 @@ index 8fc502e..c687ddf 100644
 -                when (proxyGroup.order) {
 -                    GroupOrder.BY_NAME -> {
 -                        newProfiles = newProfiles.sortedBy { it.displayName() }
--
++            private val reloadPosted = java.util.concurrent.atomic.AtomicBoolean()
++            fun ensureLoaded() {
++                if (!initialized && pending?.isActive != true) reloadProfiles()
++            }
+ 
 -                    }
--
++            fun reloadProfiles() {
++                // A subscription can post dozens of updates before the next main loop turn.
++                if (reloadPosted.compareAndSet(false, true)) load(false)
++            }
+ 
 -                    GroupOrder.BY_DELAY -> {
 -                        newProfiles =
 -                            newProfiles.sortedBy { if (it.status == 1) it.ping else 114514 }
--                    }
--                }
--
--                configurationList.clear()
--                configurationList.putAll(newProfiles.associateBy { it.id })
--                val newProfileIds = newProfiles.map { it.id }
--
--                var selectedProfileIndex = -1
--
--                if (selected) {
--                    val selectedProxy = selectedItem?.id ?: DataStore.selectedProxy
--                    selectedProfileIndex = newProfileIds.indexOf(selectedProxy)
--                }
-+            fun reloadProfiles() = load(false)
- 
 +            private fun load(debounce: Boolean) {
-                 configurationListView.post {
--                    configurationIdList.clear()
--                    configurationIdList.addAll(newProfileIds)
--                    notifyDataSetChanged()
--
--                    if (selectedProfileIndex != -1) {
--                        configurationListView.scrollTo(selectedProfileIndex, true)
--                    } else if (newProfiles.isNotEmpty()) {
--                        configurationListView.scrollTo(0, true)
++                configurationListView.post {
++                    if (!debounce) reloadPosted.set(false)
 +                    if (!isAdded || view == null || adapter !== this@ConfigurationAdapter) return@post
 +                    if (!debounce) invalidateSearch()
 +                    pending?.cancel()
@@ -2854,11 +3015,41 @@ index 8fc502e..c687ddf 100644
 +                        } else if(debounce && ids.isNotEmpty()) configurationListView.scrollToPosition(0)
 +                        initialized=true
                      }
--
                  }
-             }
++            }
 +        }
  
+-                configurationList.clear()
+-                configurationList.putAll(newProfiles.associateBy { it.id })
+-                val newProfileIds = newProfiles.map { it.id }
+-
+-                var selectedProfileIndex = -1
+-
+-                if (selected) {
+-                    val selectedProxy = selectedItem?.id ?: DataStore.selectedProxy
+-                    selectedProfileIndex = newProfileIds.indexOf(selectedProxy)
+-                }
++        // All binds in one layout pass share a single preference read. Discard the
++        // snapshot before later selection events or async list updates can rebind.
++        private var boundSelection: Long? = null
++        private fun selectionForBind(): Long {
++            selectedItem?.let { return it.id }
++            boundSelection?.let { return it }
++            return DataStore.selectedProxy.also {
++                boundSelection = it
++                configurationListView.post { boundSelection = null }
++            }
++        }
+ 
+-                configurationListView.post {
+-                    configurationIdList.clear()
+-                    configurationIdList.addAll(newProfileIds)
+-                    notifyDataSetChanged()
+-
+-                    if (selectedProfileIndex != -1) {
+-                        configurationListView.scrollTo(selectedProfileIndex, true)
+-                    } else if (newProfiles.isNotEmpty()) {
+-                        configurationListView.scrollTo(0, true)
 +        private val tests = mutableSetOf<Long>()
 +        private fun testNode(row: ProxyEntity) {
 +            if(!tests.add(row.id)) return
@@ -2874,16 +3065,19 @@ index 8fc502e..c687ddf 100644
 +                            ProfileManager.postUpdate(row.id)
 +                        }
 +                        tested
-+                    }
+                     }
+-
+-                }
 +                    if (isResumed) result.fold({ ms ->
 +                        android.widget.Toast.makeText(ctx,getString(R.string.available,ms),android.widget.Toast.LENGTH_SHORT).show()
 +                    },{ ctx.explain(it.readableMessage) })
 +                } finally { tests.remove(row.id) }
-+            }
+             }
+-
          }
  
          val profileAccess = Mutex()
-@@ -1493,6 +1615,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1493,6 +1631,20 @@ class ConfigurationFragment @JvmOverloads constructor(
              val shareButton: ImageView = view.findViewById(R.id.shareIcon)
              val removeButton: ImageView = view.findViewById(R.id.remove)
  
@@ -2892,10 +3086,10 @@ index 8fc502e..c687ddf 100644
 +                val visible = data.tx + data.rx > 0L
 +                val value = if(visible) view.context.getString(R.string.traffic,
 +                    Formatter.formatFileSize(view.context,data.tx), Formatter.formatFileSize(view.context,data.rx)) else ""
-+                trafficText.text = value
++                if (trafficText.text != value) trafficText.text = value
 +                trafficText.isVisible = visible && entity.status > 0
 +                if(entity.status<=0) {
-+                    profileStatus.text=value
++                    if (profileStatus.text != value) profileStatus.text=value
 +                    profileStatus.isVisible=visible
 +                }
 +                (trafficText.parent as View).isVisible = profileAddress.isVisible || trafficText.isVisible
@@ -2904,7 +3098,7 @@ index 8fc502e..c687ddf 100644
              fun bind(proxyEntity: ProxyEntity, trafficData: TrafficData? = null) {
                  val pf = parentFragment as? ConfigurationFragment ?: return
  
-@@ -1512,12 +1648,16 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1512,12 +1664,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                                  lastSelected = DataStore.selectedProxy
                                  DataStore.selectedProxy = proxyEntity.id
                                  onMainDispatcher {
@@ -2922,7 +3116,7 @@ index 8fc502e..c687ddf 100644
                                  if (DataStore.serviceState.canStop && reloadAccess.tryLock()) {
                                      SagerNet.reloadService()
                                      reloadAccess.unlock()
-@@ -1535,8 +1675,12 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1535,8 +1691,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
  
                  profileName.text = proxyEntity.displayName()
@@ -2937,7 +3131,7 @@ index 8fc502e..c687ddf 100644
  
                  var rx = proxyEntity.rx
                  var tx = proxyEntity.tx
-@@ -1557,15 +1701,13 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1557,15 +1717,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
  
                  var address = proxyEntity.displayAddress()
@@ -2954,7 +3148,7 @@ index 8fc502e..c687ddf 100644
                  (trafficText.parent as View).isGone =
                      (!showTraffic || proxyEntity.status <= 0) && address.isBlank()
  
-@@ -1573,15 +1715,15 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1573,15 +1731,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                      if (showTraffic) {
                          profileStatus.text = trafficText.text
                          profileStatus.setTextColor(requireContext().getColorAttr(android.R.attr.textColorSecondary))
@@ -2973,7 +3167,7 @@ index 8fc502e..c687ddf 100644
                      if (proxyEntity.status == 2) {
                          profileStatus.text = proxyEntity.error
                      }
-@@ -1592,11 +1734,17 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1592,11 +1750,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                      val msg = Protocols.genFriendlyMsg(err)
                      profileStatus.text = if (msg != err) msg else getString(R.string.unavailable)
                      profileStatus.setOnClickListener {
@@ -2992,7 +3186,7 @@ index 8fc502e..c687ddf 100644
  
                  editButton.setOnClickListener {
                      it.context.startActivity(
-@@ -1609,34 +1757,44 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1609,34 +1773,44 @@ class ConfigurationFragment @JvmOverloads constructor(
                  removeButton.setOnClickListener {
                      adapter?.let {
                          val index = it.configurationIdList.indexOf(proxyEntity.id)
@@ -3028,7 +3222,7 @@ index 8fc502e..c687ddf 100644
 +                removeButton.isGone = true
 +                actions.isVisible = !select
 +                actions.nameAction(R.string.v2_actions,profileName.text)
-+                val active = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id
++                val active = selectionForBind() == proxyEntity.id
 +                view.isSelected=active
 +                selectedView.visibility = if(active) View.VISIBLE else View.INVISIBLE
 +                actions.setOnClickListener { anchor ->
@@ -3059,7 +3253,7 @@ index 8fc502e..c687ddf 100644
                          when {
                              !proxyEntity.haveStandardLink() -> {
                                  popup.menu.findItem(R.id.action_group_qr).subMenu?.removeItem(R.id.action_standard_qr)
-@@ -1651,28 +1809,19 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1651,28 +1825,19 @@ class ConfigurationFragment @JvmOverloads constructor(
                              }
                          }
  
@@ -3099,10 +3293,10 @@ index 8fc502e..c687ddf 100644
              var currentName = ""
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConnectionDial.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConnectionDial.kt
 new file mode 100644
-index 0000000..3eeeb45
+index 0000000..bc2d08d
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConnectionDial.kt
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,187 @@
 +package io.nekohasekai.sagernet.ui
 +
 +import android.animation.ValueAnimator
@@ -3143,6 +3337,7 @@ index 0000000..3eeeb45
 +    }
 +
 +    fun render(state: BaseService.State, picking: Boolean) {
++        val sameGlyph = choose == picking
 +        choose = picking
 +        busy = state == BaseService.State.Connecting || state == BaseService.State.Stopping
 +        val next = when {
@@ -3150,6 +3345,7 @@ index 0000000..3eeeb45
 +            state.connected -> 1f
 +            else -> 0f
 +        }
++        if (next == target && sameGlyph) return
 +        if (next != target) {
 +            animator?.cancel()
 +            target = next
@@ -3165,13 +3361,82 @@ index 0000000..3eeeb45
 +        invalidate()
 +    }
 +
-+    override fun onDetachedFromWindow() {
++    fun finishTransition() {
 +        animator?.cancel()
-+        amount = target
++        animator = null
++        if (amount != target) {
++            amount = target
++            invalidate()
++        }
++    }
++
++    override fun onDetachedFromWindow() {
++        finishTransition()
 +        super.onDetachedFromWindow()
 +    }
 +
-+    override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
++    private var lastPressed = false
++    private var lastFocused = false
++    override fun drawableStateChanged() {
++        super.drawableStateChanged()
++        val control = parent as? View ?: return
++        if (control.isPressed != lastPressed || control.isFocused != lastFocused) {
++            lastPressed = control.isPressed
++            lastFocused = control.isFocused
++            invalidate()
++        }
++    }
++
++    private val dots = android.graphics.Path()
++    private val major = FloatArray(11 * 4)
++    private val minor = FloatArray(48 * 4)
++
++    init {
++        var a = 0
++        var b = 0
++        for (i in 1 until 60) {
++            val angle = i * Math.PI / 30
++            val x = kotlin.math.sin(angle).toFloat()
++            val y = -kotlin.math.cos(angle).toFloat()
++            val big = i % 5 == 0
++            val lines = if (big) major else minor
++            val index = if (big) 4 * a++ else 4 * b++
++            val end = if (big) 73f else 78f
++            lines[index] = x * 82f
++            lines[index+1] = y * 82f
++            lines[index+2] = x * end
++            lines[index+3] = y * end
++        }
++    }
++
++    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++        super.onSizeChanged(w, h, oldw, oldh)
++        dots.rewind()
++        val scale = min(w, h) / 192f
++        if (scale <= 0) return
++        for (column in 0..9) {
++            val x = 106f + 10f * column
++            if (x + 2f > w / (2f * scale)) break
++            for (row in -4..4) {
++                val radius = 1.35f - .08f * column - .13f * kotlin.math.abs(row)
++                dots.addCircle(x, row * 10f, radius, android.graphics.Path.Direction.CW)
++                dots.addCircle(-x, row * 10f, radius, android.graphics.Path.Direction.CW)
++            }
++        }
++    }
++
++    private fun ticks(c: Canvas, lines: FloatArray, active: Int, thickness: Float, on: Int, off: Int) {
++        p.strokeWidth = thickness
++        val count = active * 4
++        if (count > 0) {
++            p.color = on
++            c.drawLines(lines, 0, count, p)
++        }
++        if (count < lines.size) {
++            p.color = off
++            c.drawLines(lines, count, lines.size - count, p)
++        }
++    }
 +
 +    override fun onDraw(c: Canvas) {
 +        val scale = min(width,height) / 192f
@@ -3181,35 +3446,19 @@ index 0000000..3eeeb45
 +        c.translate(width / 2f, height / 2f)
 +        c.scale(scale, scale)
 +        p.style = Paint.Style.FILL
-+        // A low contrast dot field ends before the calibrated ring.
 +        p.color = rail
-+        for (column in 0..9) {
-+            val x = 106f + 10f * column
-+            if (x + 2f > width / (2f * scale)) break
-+            for (row in -4..4) {
-+                val radius = 1.35f - .08f * column - .13f * kotlin.math.abs(row)
-+                c.drawCircle(x, row * 10f, radius, p)
-+                c.drawCircle(-x, row * 10f, radius, p)
-+            }
-+        }
++        c.drawPath(dots, p)
 +        c.drawCircle(0f,0f,92f,p.apply { color = surface })
 +        p.style = Paint.Style.STROKE
 +        p.strokeWidth = if (control?.isFocused == true) 3f else 1f
 +        p.color = if (control?.isFocused == true) blue else rail
 +        c.drawCircle(0f,0f,91f,p)
-+        c.save()
-+        repeat(60) { i ->
-+            val major = i % 5 == 0
-+            p.color = when {
-+                i == 0 || i < amount * 60f -> accent
-+                major -> face
-+                else -> rail
-+            }
-+            p.strokeWidth = if (i == 0) 4f else if (major) 2.2f else 1.65f
-+            c.drawLine(0f,-82f,0f,if (major) -73f else -78f,p)
-+            c.rotate(6f)
-+        }
-+        c.restore()
++        p.strokeWidth = 4f
++        p.color = accent
++        c.drawLine(0f,-82f,0f,-73f,p)
++        val last = (kotlin.math.ceil(amount * 60f).toInt() - 1).coerceIn(0, 59)
++        ticks(c, major, last / 5, 2.2f, accent, face)
++        ticks(c, minor, last - last / 5, 1.65f, accent, rail)
 +        p.style = Paint.Style.FILL
 +        p.color = when {
 +            control?.isPressed == true -> pressed
@@ -4042,7 +4291,7 @@ index 6e3a39e..6f90c80 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..6a40516 100644
+index 5a2a20d..88e7fb2 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -9,16 +9,16 @@ import android.text.format.Formatter
@@ -4086,7 +4335,7 @@ index 5a2a20d..6a40516 100644
  private fun View.action(block:()->Unit) {
      isFocusable=true
      setOnClickListener {
-@@ -45,57 +60,105 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
+@@ -45,57 +60,106 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
      addView(v,LinearLayout.LayoutParams(width,height,weight).apply { topMargin=context.dp(gap) })
  }
  
@@ -4211,20 +4460,22 @@ index 5a2a20d..6a40516 100644
 -        v.setTextColor(ink)
 -        v.setBackgroundResource(if(v.isSelected) R.drawable.liquid_active else android.R.color.transparent)
 -        val icon=navigation.menu.findItem(id)?.icon?.constantState?.newDrawable(resources)?.mutate()
+-        icon?.setTint(ink)
+-        icon?.setBounds(0,0,dp(21),dp(21))
+-        v.setCompoundDrawables(null,icon,null,null)
 +internal fun MainActivity.updateLiquidControls(page: Int) {
 +    for (i in 0 until binding.liquidDock.childCount) {
 +        val tab = binding.liquidDock.getChildAt(i) as LinearLayout
 +        val id = tab.tag as Int
 +        val selected = id == page
++        val image = tab.getChildAt(0) as ImageView
++        if (image.drawable != null && tab.isSelected == selected) continue
 +        tab.isSelected = selected
 +        val ink = tint(if (selected) R.color.liquid_deep else R.color.liquid_muted)
-+        val icon = navigation.menu.findItem(id)?.icon?.constantState?.newDrawable(resources)?.mutate()
-         icon?.setTint(ink)
--        icon?.setBounds(0,0,dp(21),dp(21))
--        v.setCompoundDrawables(null,icon,null,null)
-+        (tab.getChildAt(0) as ImageView).apply {
-+            setImageDrawable(icon)
++        if (image.drawable == null) {
++            image.setImageDrawable(navigation.menu.findItem(id)?.icon?.constantState?.newDrawable(resources)?.mutate())
 +        }
++        image.setColorFilter(ink)
 +        (tab.getChildAt(1) as TextView).apply {
 +            isSelected = selected
 +            setTextColor(ink)
@@ -4232,7 +4483,7 @@ index 5a2a20d..6a40516 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +175,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -112,7 +176,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
@@ -4245,7 +4496,7 @@ index 5a2a20d..6a40516 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,86 +187,221 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +188,221 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -4522,7 +4773,7 @@ index 5a2a20d..6a40516 100644
          return root
      }
  
-@@ -209,22 +411,103 @@ class LiquidHome : ToolbarFragment() {
+@@ -209,61 +412,205 @@ class LiquidHome : ToolbarFragment() {
          toolbar.navigationContentDescription=getString(R.string.liquid_more)
          renderState(DataStore.serviceState)
      }
@@ -4564,6 +4815,7 @@ index 5a2a20d..6a40516 100644
 +        ctx.sheet(getString(R.string.v2_details),body,listOf(getString(R.string.v2_test) to { checkPing() }))
 +    }
 +    override fun onPause() {
++        dial.finishTransition()
 +        load?.cancel()
 +        test?.cancel()
 +        index=null
@@ -4577,6 +4829,7 @@ index 5a2a20d..6a40516 100644
 +    }
 +    override fun onDestroyView() {
 +        unchanged=null
++        rendered=null
 +        super.onDestroyView()
 +    }
 +    override fun onSaveInstanceState(outState:Bundle){outState.putBoolean("sort",sorted);outState.putString("filter",filterText);super.onSaveInstanceState(outState)}
@@ -4589,7 +4842,7 @@ index 5a2a20d..6a40516 100644
 +        if (!debounce || query.isBlank()) index=null
 +        val cached=index
          load=viewLifecycleOwner.lifecycleScope.launch {
-+            if(debounce) delay(150)
++            if(debounce) delay(150) else kotlinx.coroutines.yield()
 +            var built: Triple<Long,Boolean,NodeSearch>?=null
              val snapshot=withContext(Dispatchers.IO){
                  val dao=SagerDatabase.proxyDao
@@ -4629,11 +4882,14 @@ index 5a2a20d..6a40516 100644
 +            renderState(DataStore.serviceState)
              rows=snapshot.second
 -            profile.text=selected?.displayName() ?: getString(R.string.liquid_empty)
-+            profile.text=selected?.displayName() ?: getString(R.string.obs_idle)
-             ping.text=latency(selected)
+-            ping.text=latency(selected)
++            val name = selected?.displayName() ?: getString(R.string.obs_idle)
++            if (profile.text != name) profile.text = name
++            val delayLabel = latency(selected)
++            if (ping.text != delayLabel) ping.text = delayLabel
              drawNodes()
          }
-@@ -232,38 +515,97 @@ class LiquidHome : ToolbarFragment() {
+     }
      private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
      private fun drawNodes(){
          val ctx=requireContext()
@@ -4748,7 +5004,7 @@ index 5a2a20d..6a40516 100644
          viewLifecycleOwner.lifecycleScope.launch {
              try{
                  withContext(Dispatchers.IO){
-@@ -271,7 +613,9 @@ class LiquidHome : ToolbarFragment() {
+@@ -271,7 +618,9 @@ class LiquidHome : ToolbarFragment() {
                      val old=DataStore.selectedProxy
                      if(old==n.id)return@withContext
                      DataStore.selectedProxy=n.id
@@ -4758,7 +5014,7 @@ index 5a2a20d..6a40516 100644
                      if(DataStore.serviceState.canStop)SagerNet.reloadService()
                  }
                  refresh()
-@@ -282,19 +626,36 @@ class LiquidHome : ToolbarFragment() {
+@@ -282,19 +631,42 @@ class LiquidHome : ToolbarFragment() {
      private fun checkPing(){
          if(!DataStore.serviceState.connected || test?.isActive==true)return
          val owner=host
@@ -4774,13 +5030,19 @@ index 5a2a20d..6a40516 100644
 +            catch(e:Exception){ping.setText(R.string.liquid_failed); if(isResumed) requireContext().explain(e.message.orEmpty())}
          }
      }
++    private data class Rendered(val state: BaseService.State, val protocol: String?,
++                                val hasNode: Boolean, val loading: Boolean, val empty: Boolean)
++    private var rendered: Rendered? = null
      fun renderState(s:BaseService.State){
          if(view==null)return
 -        orb.state(s)
 -        orb.contentDescription=getString(if(s.canStop)R.string.liquid_stop else R.string.liquid_connect)
++        val next = Rendered(s, selected?.protocolLine(), selected != null, loading, emptyLibrary)
++        if (next == rendered) return
++        rendered = next
 +        dial.render(s, !s.canStop && selected == null)
 +        detail.visibility = if (s.connected) View.VISIBLE else View.GONE
-+        detail.text = listOfNotNull(selected?.protocolLine(),getString(R.string.v2_details)).joinToString("   ·   ")
++        detail.text = listOfNotNull(next.protocol,getString(R.string.v2_details)).joinToString("   ·   ")
 +        panel.visibility = if (selected != null || s.canStop) View.VISIBLE else View.GONE
 +        panel.isClickable = s.connected
 +        panel.isFocusable = s.connected
@@ -4799,7 +5061,7 @@ index 5a2a20d..6a40516 100644
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,7 +667,98 @@ class LiquidHome : ToolbarFragment() {
+@@ -306,7 +678,98 @@ class LiquidHome : ToolbarFragment() {
      fun rates(tx:Long,rx:Long){
          if(view==null || !DataStore.serviceState.connected)return
          val ctx=requireContext()
@@ -17544,7 +17806,7 @@ index 0000000..47e1fe2
 +</resources>
 diff --git a/app/src/main/res/values-zh/updates.xml b/app/src/main/res/values-zh/updates.xml
 new file mode 100644
-index 0000000..28fa391
+index 0000000..05abb92
 --- /dev/null
 +++ b/app/src/main/res/values-zh/updates.xml
 @@ -0,0 +1,34 @@
@@ -17580,7 +17842,7 @@ index 0000000..28fa391
 +    <string name="up_notes">更新日志</string>
 +    <string name="up_no_notes">该版本未提供更新日志。</string>
 +    <string name="up_retry">重试</string>
-+    <string name="up_log">首页可导入节点，连接表盘显示连接状态。设置与协议编辑器支持分区跳转，分流规则显示优先级。\n\n优化浅色界面、大字体与列表操作，修复快速编辑规则和预览版本排序问题。\n\n内核更新至 sing-box 1.14.13 和 Xray 26.12.31。</string>
++    <string name="up_log">升级 Yamabiko 至 314.72，内含 Tsubasa 1.314.72。保留 sing-box 1.14.13 和 Xray 26.12.31。\n\n减少节点分组滑动时的数据库访问，优化首页表盘绘制与页面切换。\n\n减少空闲时的统计轮询和重复通知。</string>
 +</resources>
 diff --git a/app/src/main/res/values-zh/v2.xml b/app/src/main/res/values-zh/v2.xml
 new file mode 100644
@@ -17994,7 +18256,7 @@ index 597cb26..b5c53e7 100644
 +</resources>
 diff --git a/app/src/main/res/values/updates.xml b/app/src/main/res/values/updates.xml
 new file mode 100644
-index 0000000..4456935
+index 0000000..827ab42
 --- /dev/null
 +++ b/app/src/main/res/values/updates.xml
 @@ -0,0 +1,34 @@
@@ -18030,7 +18292,7 @@ index 0000000..4456935
 +    <string name="up_notes">Release notes</string>
 +    <string name="up_no_notes">No release notes provided.</string>
 +    <string name="up_retry">Retry</string>
-+    <string name="up_log">Import nodes from Home and check the connection dial. Jump to sections in Settings and protocol editors, and view routing priorities.\n\nImproved light layouts, large text and list controls. Fixed rapid rule changes and preview version ordering.\n\nUpdated to sing-box 1.14.13 and Xray 26.12.31.</string>
++    <string name="up_log">Updated Yamabiko to 314.72 with Tsubasa 1.314.72. Retained sing-box 1.14.13 and Xray 26.12.31.\n\nReduced database access during group swipes and streamlined Home drawing and tab changes.\n\nReduced polling while idle and skipped duplicate speed notifications.</string>
 +</resources>
 diff --git a/app/src/main/res/values/v2.xml b/app/src/main/res/values/v2.xml
 new file mode 100644
@@ -18459,18 +18721,59 @@ index 0000000..ce7cc98
 +}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/ObsidianTest.kt b/app/src/test/java/io/nekohasekai/sagernet/ObsidianTest.kt
 new file mode 100644
-index 0000000..92f2f39
+index 0000000..ffa3ddc
 --- /dev/null
 +++ b/app/src/test/java/io/nekohasekai/sagernet/ObsidianTest.kt
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,78 @@
 +package io.nekohasekai.sagernet
 +
 +import io.nekohasekai.sagernet.bg.proto.Sampling
++import io.nekohasekai.sagernet.bg.proto.TrafficUpdater
 +import io.nekohasekai.sagernet.ktx.PrivateLog
 +import org.junit.Assert.*
 +import org.junit.Test
 +
 +class ObsidianTest {
++    @Test fun sustainedIdle() {
++        fun sample(mode: String, base: Long, awake: Boolean, home: Boolean, nodes: Boolean) =
++            Sampling.interval(mode, base, awake, home, nodes, true, true)
++        assertEquals(2000L, sample("balanced",1000,true,true,false))
++        assertEquals(5000L, sample("balanced",1000,true,false,true))
++        assertEquals(45000L, sample("balanced",1000,true,false,false))
++        assertEquals(120000L, sample("balanced",1000,false,false,false))
++        assertEquals(5000L, sample("fast",500,false,false,false))
++        assertEquals(500L, sample("fast",500,true,true,false))
++        assertEquals(0L, sample("eco",0,false,false,false))
++        assertEquals(180000L, sample("eco",180000,false,false,false))
++    }
++
++    @Test fun sharedCountersAndSelectorChanges() {
++        val one = TrafficUpdater.TrafficLooperData("shared", lastUpdate = 0L)
++        val two = TrafficUpdater.TrafficLooperData("shared", lastUpdate = 0L)
++        val next = TrafficUpdater.TrafficLooperData("next", lastUpdate = 1000L, ignore = true)
++        var reads = 0
++        val updater = TrafficUpdater(TrafficUpdater.Counter { _, direction ->
++            reads++
++            if (direction == "uplink") 17L else 31L
++        }, listOf(one, two, next))
++        updater.updateAll(1000L)
++        assertEquals(2, reads)
++        assertEquals(17L, one.tx)
++        assertEquals(31L, two.rxRate)
++        assertEquals(0L, next.rx)
++        one.ignore = true
++        two.ignore = true
++        next.ignore = false
++        next.tag = "shared"
++        updater.reindex()
++        updater.updateAll(3000L)
++        assertEquals(4, reads)
++        assertEquals(17L, one.tx)
++        assertEquals(31L, two.rx)
++        assertEquals(31L, next.rx)
++        assertEquals(15L, next.rxRate)
++    }
++
 +    @Test fun foreground() {
 +        assertEquals(1000L, Sampling.interval("balanced",1000,true,true,false,false))
 +        assertEquals(3000L, Sampling.interval("balanced",1000,true,false,true,false))
@@ -19071,7 +19374,7 @@ index e1fab6c..783b7f8 100644
  gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
  gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 diff --git a/nb4a.properties b/nb4a.properties
-index 201b34e..01aa3ea 100644
+index 201b34e..b9c2562 100644
 --- a/nb4a.properties
 +++ b/nb4a.properties
 @@ -1,4 +1,4 @@
@@ -19079,6 +19382,6 @@ index 201b34e..01aa3ea 100644
 -VERSION_NAME=1.4.2-liquid.2
 -PRE_VERSION_NAME=1.4.2-liquid.2-tsubasa
 -VERSION_CODE=48
-+VERSION_NAME=2.2.1
-+PRE_VERSION_NAME=2.2.1-obsidian.1
++VERSION_NAME=2.2.2
++PRE_VERSION_NAME=2.2.2-obsidian.1
 +VERSION_CODE=80
