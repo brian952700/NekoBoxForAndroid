@@ -4291,13 +4291,14 @@ index 6e3a39e..6f90c80 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..88e7fb2 100644
+index 5a2a20d..994ec7a 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-@@ -9,16 +9,16 @@ import android.text.format.Formatter
+@@ -8,17 +8,16 @@ import android.text.TextUtils
+ import android.text.format.Formatter
  import android.view.*
  import android.widget.*
- import androidx.appcompat.widget.Toolbar
+-import androidx.appcompat.widget.Toolbar
 +import com.google.android.material.appbar.MaterialToolbar
  import androidx.core.content.ContextCompat
  import androidx.core.view.ViewCompat
@@ -4313,7 +4314,7 @@ index 5a2a20d..88e7fb2 100644
  import kotlinx.coroutines.*
  import kotlin.math.roundToInt
  
-@@ -34,6 +34,21 @@ private fun Context.label(value:CharSequence, size:Int, ink:Int=R.color.liquid_i
+@@ -34,6 +33,21 @@ private fun Context.label(value:CharSequence, size:Int, ink:Int=R.color.liquid_i
          maxLines=1
          ellipsize=TextUtils.TruncateAt.END
      }
@@ -4335,7 +4336,7 @@ index 5a2a20d..88e7fb2 100644
  private fun View.action(block:()->Unit) {
      isFocusable=true
      setOnClickListener {
-@@ -45,57 +60,106 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
+@@ -45,57 +59,106 @@ private fun LinearLayout.cell(v:View, width:Int=-1, height:Int=-2, weight:Float=
      addView(v,LinearLayout.LayoutParams(width,height,weight).apply { topMargin=context.dp(gap) })
  }
  
@@ -4483,7 +4484,7 @@ index 5a2a20d..88e7fb2 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +176,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -112,7 +175,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
@@ -4496,7 +4497,7 @@ index 5a2a20d..88e7fb2 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,86 +188,221 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +187,220 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -4527,7 +4528,21 @@ index 5a2a20d..88e7fb2 100644
 -        val bar=Toolbar(ctx).apply {
 -            id=R.id.toolbar
 -            title="NekoBox"
--            setTitleTextColor(ctx.tint(R.color.liquid_ink))
++        val root = LinearLayout(ctx).apply {
++            orientation = LinearLayout.VERTICAL
++            // CoordinatorLayout otherwise measures this programmatic fragment at wrap_content.
++            layoutParams = androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
++            )
++        }
++        val gutter = resources.getDimensionPixelSize(R.dimen.obs_gutter)
++        val target = resources.getDimensionPixelSize(R.dimen.obs_target)
++        val bar = MaterialToolbar(ctx).apply {
++            id = R.id.toolbar
++            setTitle(R.string.app_name)
++            setTitleTextAppearance(ctx, R.style.LiquidTitle)
++            titleMarginStart = 0
+             setTitleTextColor(ctx.tint(R.color.liquid_ink))
 -            addView(ctx.label(if(Theme.usingNightMode()) "☼" else "☾",26).apply {
 -                contentDescription=getString(R.string.liquid_night)
 -                setBackgroundResource(R.drawable.liquid_panel)
@@ -4536,27 +4551,6 @@ index 5a2a20d..88e7fb2 100644
 -                    DataStore.nightTheme=mode
 -                    Theme.currentNightMode=mode
 -                    Theme.applyNightTheme()
--                }
--            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
-+        val root = LinearLayout(ctx).apply {
-+            orientation = LinearLayout.VERTICAL
-+            // CoordinatorLayout otherwise measures this programmatic fragment at wrap_content.
-+            layoutParams = androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
-+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-+            )
-         }
--        root.cell(bar,-1,ctx.dp(62))
--        if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
--            v.setPadding(0,insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top,0,0)
--            insets
-+        val gutter = resources.getDimensionPixelSize(R.dimen.obs_gutter)
-+        val target = resources.getDimensionPixelSize(R.dimen.obs_target)
-+        val bar = MaterialToolbar(ctx).apply {
-+            id = R.id.toolbar
-+            setTitle(R.string.app_name)
-+            setTitleTextAppearance(ctx, R.style.LiquidTitle)
-+            titleMarginStart = 0
-+            setTitleTextColor(ctx.tint(R.color.liquid_ink))
 +            setBackgroundColor(ctx.tint(R.color.liquid_top))
 +            contentInsetStartWithNavigation = ctx.dp(56)
 +            val choices = PopupMenu(ctx,this).apply { inflate(R.menu.xray_home) }.menu.findItem(R.id.action_add).subMenu!!
@@ -4564,18 +4558,23 @@ index 5a2a20d..88e7fb2 100644
 +                setIcon(R.drawable.obs_ic_add)
 +                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
 +            }
-+            setOnMenuItemClickListener { item ->
-+                showChoices(choices, item.title)
-+                true
++            menu.add(Menu.NONE, R.id.nav_about, 1, R.string.obs_about).apply {
++                setIcon(R.drawable.nova_info)
++                setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
 +            }
-+            addView(ImageButton(ctx).apply {
-+                contentDescription = getString(R.string.obs_about)
-+                setImageResource(R.drawable.nova_info)
-+                setBackgroundResource(R.drawable.flow_touch)
-+                action { host.displayFragmentWithId(R.id.nav_about) }
-+            }, Toolbar.LayoutParams(target, target, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-+                marginEnd = ctx.dp(8)
-+            })
++            setOnMenuItemClickListener { item ->
++                when (item.itemId) {
++                    R.id.action_add -> { showChoices(choices, item.title); true }
++                    R.id.nav_about -> { host.displayFragmentWithId(R.id.nav_about); true }
++                    else -> false
+                 }
+-            },Toolbar.LayoutParams(ctx.dp(48),ctx.dp(48),Gravity.END or Gravity.CENTER_VERTICAL).apply {marginEnd=ctx.dp(16)})
+-        }
+-        root.cell(bar,-1,ctx.dp(62))
+-        if(Build.VERSION.SDK_INT>=35)ViewCompat.setOnApplyWindowInsetsListener(root){v,insets->
+-            v.setPadding(0,insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top,0,0)
+-            insets
++            }
          }
 +        bar.minimumHeight = resources.getDimensionPixelSize(R.dimen.obs_header)
 +        root.cell(bar)
@@ -4773,7 +4772,7 @@ index 5a2a20d..88e7fb2 100644
          return root
      }
  
-@@ -209,61 +412,205 @@ class LiquidHome : ToolbarFragment() {
+@@ -209,61 +410,205 @@ class LiquidHome : ToolbarFragment() {
          toolbar.navigationContentDescription=getString(R.string.liquid_more)
          renderState(DataStore.serviceState)
      }
@@ -5004,7 +5003,7 @@ index 5a2a20d..88e7fb2 100644
          viewLifecycleOwner.lifecycleScope.launch {
              try{
                  withContext(Dispatchers.IO){
-@@ -271,7 +618,9 @@ class LiquidHome : ToolbarFragment() {
+@@ -271,7 +616,9 @@ class LiquidHome : ToolbarFragment() {
                      val old=DataStore.selectedProxy
                      if(old==n.id)return@withContext
                      DataStore.selectedProxy=n.id
@@ -5014,7 +5013,7 @@ index 5a2a20d..88e7fb2 100644
                      if(DataStore.serviceState.canStop)SagerNet.reloadService()
                  }
                  refresh()
-@@ -282,19 +631,42 @@ class LiquidHome : ToolbarFragment() {
+@@ -282,19 +629,42 @@ class LiquidHome : ToolbarFragment() {
      private fun checkPing(){
          if(!DataStore.serviceState.connected || test?.isActive==true)return
          val owner=host
@@ -5061,7 +5060,7 @@ index 5a2a20d..88e7fb2 100644
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,7 +678,98 @@ class LiquidHome : ToolbarFragment() {
+@@ -306,7 +676,98 @@ class LiquidHome : ToolbarFragment() {
      fun rates(tx:Long,rx:Long){
          if(view==null || !DataStore.serviceState.connected)return
          val ctx=requireContext()
@@ -7451,6 +7450,475 @@ index 5f50b1e..cba0792 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigSettingActivity.kt b/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigSettingActivity.kt
+index a380e8d..1f5d113 100644
+--- a/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigSettingActivity.kt
++++ b/app/src/main/java/moe/matsuri/nb4a/proxy/config/ConfigSettingActivity.kt
+@@ -1,6 +1,14 @@
+ package moe.matsuri.nb4a.proxy.config
+ 
+ import android.os.Bundle
++import android.widget.Toast
++import androidx.preference.Preference
++import androidx.preference.PreferenceCategory
++import androidx.preference.PreferenceScreen
++import io.nekohasekai.sagernet.fmt.prepareTsubasa
++import io.nekohasekai.sagernet.fmt.prepareXray
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
+ import androidx.preference.PreferenceDataStore
+ import androidx.preference.PreferenceFragmentCompat
+ import io.nekohasekai.sagernet.Key
+@@ -30,6 +38,26 @@ class ConfigSettingActivity :
+         type = if (DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)) 1 else 0
+         name = DataStore.profileName
+         config = DataStore.serverConfig
++        if (isXHttp) prepareXray()
++        if (isTsubasa) prepareTsubasa()
++    }
++
++    override suspend fun saveAndExit() {
++        // Validate the draft before stopping an active node or mutating its bean.
++        val valid = runCatching {
++            val bean = createEntity().apply {
++                initializeDefaultValues()
++                serialize()
++            }
++            if (bean.isXHttp || bean.isTsubasa) NodeDetails(bean.config, true).verify()
++        }.isSuccess
++        if (!valid) {
++            withContext(Dispatchers.Main) {
++                Toast.makeText(this@ConfigSettingActivity, R.string.v2_details_invalid_config, Toast.LENGTH_LONG).show()
++            }
++            return
++        }
++        super.saveAndExit()
+     }
+ 
+     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+@@ -39,6 +67,104 @@ class ConfigSettingActivity :
+     }
+ 
+     private lateinit var editConfigPreference: EditConfigPreference
++    private lateinit var screen: PreferenceScreen
++    private val generated = mutableListOf<PreferenceCategory>()
++    private var shown: String? = null
++    private var wasOutbound = false
++
++    private fun presentDetails() {
++        val text = DataStore.serverConfig
++        val outbound = DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)
++        if (shown == text && wasOutbound == outbound) return
++        shown = text
++        wasOutbound = outbound
++        generated.forEach { screen.removePreference(it) }
++        generated.clear()
++        val fields = runCatching { NodeDetails(text, outbound).fields() }.getOrDefault(emptyList())
++        val context = screen.context
++        val groups = fields.groupBy { it.section }
++        for ((label, rows) in groups) {
++            val group = PreferenceCategory(context).apply {
++                order = 10 + generated.size
++                layoutResource = R.layout.layout_axis_category
++                title = when (label) {
++                    "endpoint" -> getString(R.string.v2_details_endpoint)
++                    "transport" -> getString(R.string.v2_details_transport)
++                    "security" -> getString(R.string.security)
++                    else -> label
++                }
++            }
++            generated.add(group)
++            screen.addPreference(group)
++            for (field in rows) {
++                group.addPreference(Preference(context).apply {
++                    key = "details/" + org.json.JSONArray(field.path).toString()
++                    isPersistent = false
++                    title = fieldTitle(field.name)
++                    setIcon(when {
++                        field.secret -> R.drawable.ic_settings_password
++                        field.name == "server" -> R.drawable.ic_hardware_router
++                        field.name == "server_port" -> R.drawable.ic_maps_directions_boat
++                        field.name == "type" -> R.drawable.ic_baseline_nfc_24
++                        field.name == "username" -> R.drawable.ic_baseline_person_24
++                        else -> R.drawable.obs_ic_settings
++                    })
++                    summary = when {
++                        field.value.isBlank() -> getString(if (field.required) R.string.v2_details_required else R.string.v2_details_empty)
++                        field.secret -> "••••••••"
++                        else -> field.value.take(512)
++                    }
++                    isSelectable = !field.fixed
++                    if (!field.fixed) setOnPreferenceClickListener {
++                        if (!supportFragmentManager.isStateSaved && supportFragmentManager.findFragmentByTag("field") == null) {
++                            NodeFieldDialog().apply {
++                                arguments = Bundle().apply { putStringArrayList("path", ArrayList(field.path)) }
++                            }.show(supportFragmentManager,"field")
++                        }
++                        true
++                    }
++                })
++            }
++        }
++        editConfigPreference.notifyChanged()
++    }
++
++    internal fun updateDraft(source: String, value: String) {
++        require(DataStore.serverConfig == source)
++        if (value == source) return
++        DataStore.serverConfig = value
++        DataStore.dirty = true
++        presentDetails()
++    }
++
++    internal fun fieldTitle(name: String): String = when (name) {
++        "type" -> getString(R.string.protocol)
++        "tag" -> getString(R.string.v2_details_tag)
++        "server" -> getString(R.string.server_address)
++        "server_port" -> getString(R.string.server_port)
++        "username" -> getString(R.string.username)
++        "password" -> getString(R.string.password)
++        "method" -> getString(R.string.v2_details_method)
++        "uuid" -> "UUID"
++        "obfs" -> getString(R.string.obfs)
++        "security" -> getString(R.string.security)
++        "encryption" -> getString(R.string.encryption)
++        "flow" -> "Flow"
++        "network" -> getString(R.string.v2_details_transport)
++        "host" -> "Host"
++        "path" -> getString(R.string.http_path)
++        "mode" -> if (shown?.contains("xray-xhttp")==true) getString(R.string.v2_details_mode) else "mode"
++        "extra" -> getString(R.string.v2_details_extra)
++        "sni","server_name" -> "SNI"
++        "fp","fingerprint" -> getString(R.string.utls_fingerprint)
++        "pbk" -> getString(R.string.v2_details_public)
++        "sid" -> getString(R.string.v2_details_short)
++        "spx" -> "SpiderX"
++        "pqv" -> "ML-DSA-65"
++        "alpn" -> "ALPN"
++        "enabled" -> getString(R.string.v2_details_enabled)
++        else -> name.replace('_',' ')
++    }
+ 
+     override fun PreferenceFragmentCompat.createPreferences(
+         savedInstanceState: Bundle?,
+@@ -46,14 +172,29 @@ class ConfigSettingActivity :
+     ) {
+         addPreferencesFromResource(R.xml.config_preferences)
+ 
++        screen = requireNotNull(preferenceScreen)
+         editConfigPreference = findPreference(Key.SERVER_CONFIG)!!
++        val raw = findPreference<Preference>(isOutboundOnlyKey)!!
++        raw.order = 1001
++        raw.setOnPreferenceChangeListener { _, _ ->
++            view?.post { presentDetails() }
++            true
++        }
++        editConfigPreference.order = 1002
++        editConfigPreference.setTitle(R.string.v2_details_custom)
++        screen.addPreference(PreferenceCategory(preferenceManager.context).apply {
++            order = 1000
++            layoutResource = R.layout.layout_axis_category
++            setTitle(R.string.v2_details_advanced)
++        })
++        presentDetails()
+     }
+ 
+     override fun onResume() {
+         super.onResume()
+ 
+         if (::editConfigPreference.isInitialized) {
+-            editConfigPreference.notifyChanged()
++            presentDetails()
+         }
+     }
+ 
+diff --git a/app/src/main/java/moe/matsuri/nb4a/proxy/config/NodeDetails.kt b/app/src/main/java/moe/matsuri/nb4a/proxy/config/NodeDetails.kt
+new file mode 100644
+index 0000000..de171b6
+--- /dev/null
++++ b/app/src/main/java/moe/matsuri/nb4a/proxy/config/NodeDetails.kt
+@@ -0,0 +1,198 @@
++package moe.matsuri.nb4a.proxy.config
++
++import io.nekohasekai.sagernet.fmt.XHttp
++import org.json.JSONArray
++import org.json.JSONObject
++import java.net.URI
++import java.net.URLDecoder
++import java.net.URLEncoder
++
++/** Views over the original document. No second copy of credentials in the preference store. */
++internal class NodeDetails(private val source: String, private val outbound: Boolean) {
++    data class Field(
++        val section: String, val path: List<String>, val value: String,
++        val options: List<String> = emptyList(), val fixed: Boolean = false,
++        val required: Boolean = false, val secret: Boolean = false, val multiline: Boolean = false
++    ) {
++        val name get() = path.last()
++    }
++
++    private val doc = JSONObject(source)
++    private val type = if (outbound) doc.optString("type") else ""
++    val specialized get() = type == "xray-xhttp" || type == "tsubasa"
++
++    private fun decode(value: String) = URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
++    private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
++        .replace("+", "%20").replace("*", "%2A").replace("%7E", "~")
++
++    private fun hostLabel(value: String): String {
++        val host = value.trim().removeSurrounding("[", "]")
++        val authority = if (':' in host) "[$host]" else host
++        val parsed = URI("node://$authority:443")
++        require(parsed.host?.removeSurrounding("[", "]") == host && parsed.port == 443 &&
++            parsed.userInfo == null && parsed.rawPath.isEmpty() && parsed.rawQuery == null && parsed.rawFragment == null)
++        return host
++    }
++
++    private fun aliases(name: String): List<String> = when (name) {
++        "sni" -> listOf("sni", "serverName")
++        "pbk" -> listOf("pbk", "publicKey")
++        "sid" -> listOf("sid", "shortId")
++        else -> listOf(name)
++    }
++
++    private fun parts(link: String) = link.substringBefore('#').substringAfter('?', "")
++        .split('&').filter { it.isNotEmpty() }
++
++    private fun param(link: String, name: String) =
++        aliases(name).asSequence().map { XHttp.param(link, it) }.firstOrNull { it.isNotEmpty() }.orEmpty()
++
++    fun fields(): List<Field> = buildList {
++        fun addField(section: String, key: String, value: String, options: List<String> = emptyList(),
++                     fixed: Boolean = false, required: Boolean = false, secret: Boolean = false,
++                     multiline: Boolean = false) {
++            add(Field(section, listOf(key), value, options, fixed, required, secret, multiline))
++        }
++        if (specialized) {
++            val x = type == "xray-xhttp"
++            val link = if (x) doc.getString("link") else ""
++            val endpoint = if (x) requireNotNull(XHttp.parse(link)) else doc
++            addField("endpoint", "type", if (x) "VLESS" else "Tsubasa", fixed = true)
++            addField("endpoint", "server", endpoint.getString("server"), required = true)
++            addField("endpoint", "server_port", endpoint.getInt("server_port").toString(), required = true)
++            if (!x) {
++                addField("endpoint", "password", doc.getString("password"), required = true, secret = true)
++                addField("transport", "network", "UDP", fixed = true)
++                addField("transport", "obfs", doc.optString("obfs","none"), listOf("none","tls"))
++                return@buildList
++            }
++            val uri = URI(link.substringBefore('#').substringBefore('?'))
++            addField("endpoint", "uuid", decode(uri.rawUserInfo), required = true, secret = true)
++            addField("endpoint", "encryption", param(link,"encryption").ifEmpty { "none" }, secret = param(link,"encryption").let { it.isNotBlank() && it!="none" })
++            addField("endpoint", "flow", param(link,"flow"))
++            addField("transport", "network", "XHTTP", fixed = true)
++            addField("transport", "mode", param(link,"mode").ifEmpty { "auto" },
++                listOf("auto", "packet-up", "stream-up", "stream-one"))
++            addField("transport", "host", param(link,"host"))
++            addField("transport", "path", param(link,"path").ifEmpty { "/" })
++            addField("transport", "extra", param(link,"extra"), secret = true, multiline = true)
++            val security = param(link,"security").lowercase().ifEmpty { "none" }
++            addField("security", "security", security, listOf("none","tls","reality"))
++            if (security != "none") {
++                addField("security", "sni", param(link,"sni"))
++                addField("security", "fp", param(link,"fp"))
++            }
++            if (security == "tls") addField("security","alpn",param(link,"alpn"))
++            if (security == "reality") {
++                addField("security","pbk",param(link,"pbk"), required = true)
++                addField("security","sid",param(link,"sid"))
++                addField("security","spx",param(link,"spx").ifBlank { "/" })
++                addField("security","pqv",param(link,"pqv"))
++            }
++            return@buildList
++        }
++        // Keep actual types and nested paths for arbitrary sing-box outbounds.
++        // Collection limits bound UI inflation. Larger documents remain editable as raw JSON.
++        fun walk(obj: Any, path: List<String>) {
++            if (size >= 120) return
++            if (path.size < 5 && obj is JSONObject && obj.length() > 0) {
++                val keys = obj.keys().asSequence().take(120).toList()
++                val first = listOf("type", "tag", "server", "server_port", "username", "password", "uuid")
++                for (key in (first.filter { obj.has(it) } + keys.filterNot { it in first })) {
++                    if (size >= 120) break
++                    walk(obj.get(key), path + key)
++                }
++            } else if (obj is JSONArray && obj.length() in 1..16 && (0 until obj.length()).all { obj.opt(it) is JSONObject } && path.size < 4) {
++                for (i in 0 until obj.length()) walk(obj.get(i), path + i.toString())
++            } else if (path.isNotEmpty() && obj !== JSONObject.NULL) {
++                val key = path.last()
++                val group = path.dropLast(1).joinToString(" / ").ifBlank { "endpoint" }
++                val composite = obj is JSONObject || obj is JSONArray
++                val secret = composite || (obj is String && key !in setOf("type","tag","server","server_port",
++                    "server_name","network","method","flow","host","path","fingerprint","security",
++                    "mode","service_name","domain_strategy","detour","packet_encoding","version"))
++                add(Field(group,path,obj.toString(),if (obj is Boolean) listOf("true","false") else emptyList(),
++                    secret=secret, multiline=composite || obj.toString().contains('\n')))
++            }
++        }
++        walk(doc, emptyList())
++    }
++
++    fun change(field: Field, input: String): String {
++        require(!field.fixed && (!field.required || input.isNotBlank()) && '\u0000' !in input)
++        require(field.options.isEmpty() || input in field.options)
++        val key = field.name
++        val value = when {
++            key == "server" && specialized -> hostLabel(input)
++            key == "server_port" -> input.trim().toInt().also { require(it in 1..65535) }.toString()
++            else -> input
++        }
++        val result = JSONObject(source)
++        if (type == "xray-xhttp") {
++            val old = doc.getString("link")
++            val head = old.substringBefore('#').substringBefore('?')
++            val uri = URI(head)
++            val endpoint = requireNotNull(XHttp.parse(old))
++            val host = if (key=="server") value else endpoint.getString("server")
++            val port = if (key=="server_port") value.toInt() else endpoint.getInt("server_port")
++            val id = if (key=="uuid") encode(value) else uri.rawUserInfo
++            val authority = if (':' in host) "[$host]" else host
++            val prefix = if (key in setOf("server","server_port","uuid"))
++                "vless://$id@$authority:$port" + uri.rawPath.orEmpty() else head
++            val query = parts(old).toMutableList()
++            fun replace(name: String, text: String) {
++                query.removeAll { decode(it.substringBefore('=')) in aliases(name) }
++                if (text.isNotEmpty()) query.add(name + "=" + encode(text))
++            }
++            if (key !in setOf("server","server_port","uuid")) {
++                if (key=="extra" && value.isNotBlank()) JSONObject(value)
++                replace(key, value)
++            } else if (key != "uuid" && param(old,"extra").isNotEmpty()) {
++                val extra = JSONObject(param(old, "extra"))
++                val down = extra.optJSONObject("downloadSettings")
++                if (down != null) {
++                    if (down.has("address") && down.optString("address").equals(endpoint.getString("server"),true))
++                        down.put("address",host)
++                    if (down.has("port") && down.optInt("port")==endpoint.getInt("server_port"))
++                        down.put("port",port)
++                    replace("extra", extra.toString())
++                }
++            }
++            val tail = if ('#' in old) "#" + old.substringAfter('#') else ""
++            val updated = prefix + "?" + query.joinToString("&") + tail
++            requireNotNull(XHttp.parse(updated))
++            return result.put("server",host).put("server_port",port).put("link",updated).toString()
++        }
++        var parent: Any = result
++        for (part in field.path.dropLast(1)) {
++            parent = if (parent is JSONObject) parent.get(part) else (parent as JSONArray).get(part.toInt())
++        }
++        require(parent is JSONObject)
++        val typed: Any = when (parent.get(key)) {
++            is Boolean -> value.toBooleanStrict()
++            is Int -> value.toInt()
++            is Long -> value.toLong()
++            is Number -> value.toDouble().also { require(it.isFinite()) }
++            is JSONObject -> JSONObject(value)
++            is JSONArray -> JSONArray(value)
++            else -> value
++        }
++        parent.put(key,typed)
++        return result.toString()
++    }
++
++    fun verify() {
++        when(type) {
++            "xray-xhttp" -> {
++                val link = doc.getString("link")
++                require(!URI(link.substringBefore('#').substringBefore('?')).rawUserInfo.isNullOrBlank())
++                XHttp.config(link,1080,1081)
++            }
++            "tsubasa" -> {
++                hostLabel(doc.getString("server"))
++                require(doc.getInt("server_port") in 1..65535 && doc.getString("password").isNotBlank())
++                require(doc.optString("obfs","none") in listOf("none","tls"))
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/moe/matsuri/nb4a/proxy/config/NodeFieldDialog.kt b/app/src/main/java/moe/matsuri/nb4a/proxy/config/NodeFieldDialog.kt
+new file mode 100644
+index 0000000..87ee8c1
+--- /dev/null
++++ b/app/src/main/java/moe/matsuri/nb4a/proxy/config/NodeFieldDialog.kt
+@@ -0,0 +1,77 @@
++package moe.matsuri.nb4a.proxy.config
++
++import android.app.Dialog
++import android.os.Bundle
++import android.text.InputType
++import android.view.View
++import android.widget.EditText
++import androidx.appcompat.app.AlertDialog
++import androidx.fragment.app.DialogFragment
++import com.google.android.material.dialog.MaterialAlertDialogBuilder
++import com.google.android.material.textfield.TextInputLayout
++import io.nekohasekai.sagernet.R
++import io.nekohasekai.sagernet.database.DataStore
++
++class NodeFieldDialog : DialogFragment() {
++    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
++        val host = requireActivity() as ConfigSettingActivity
++        val path = requireArguments().getStringArrayList("path")
++        val draft = DataStore.serverConfig
++        val outbound = DataStore.profileCacheStore.getBoolean("isOutboundOnly",false)
++        val model = NodeDetails(draft, outbound)
++        val field = model.fields().first { it.path == path }
++        val title = host.fieldTitle(field.name)
++        val dialog = MaterialAlertDialogBuilder(requireContext())
++            .setTitle(title).setNegativeButton(android.R.string.cancel,null)
++        fun applyValue(input: String) {
++            val changed = model.change(field, input)
++            host.updateDraft(draft, changed)
++        }
++        if (field.options.isNotEmpty()) {
++            return dialog.setSingleChoiceItems(field.options.toTypedArray(),field.options.indexOf(field.value)) { d,i ->
++                if (field.options[i] != field.value) applyValue(field.options[i])
++                d.dismiss()
++            }.create()
++        }
++        val view = android.view.LayoutInflater.from(requireContext()).inflate(R.layout.layout_password_dialog,null)
++        view.findViewById<View>(android.R.id.message).visibility = View.GONE
++        val box = view.findViewById<TextInputLayout>(R.id.obs_secret_input)
++        val edit = view.findViewById<EditText>(android.R.id.edit)
++        box.hint = title
++        if (!field.secret) {
++            box.endIconMode = TextInputLayout.END_ICON_NONE
++            box.startIconDrawable = null
++            edit.inputType = if (field.name=="server_port") InputType.TYPE_CLASS_NUMBER
++                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
++        }
++        if (field.multiline) {
++            edit.setSingleLine(false)
++            edit.maxLines = 8
++            edit.minLines = 2
++        }
++        edit.setText(field.value)
++        edit.setSelection(field.value.length)
++        val result = dialog.setView(view).setPositiveButton(android.R.string.ok,null).create()
++        result.setOnShowListener {
++            result.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
++                val value = edit.text.toString()
++                if (value == field.value) {
++                    dismiss()
++                    return@setOnClickListener
++                }
++                try {
++                    applyValue(value)
++                    dismiss()
++                } catch (_: Exception) {
++                    box.error = getString(when {
++                        field.required && value.isBlank() -> R.string.v2_details_required
++                        field.name=="server" -> R.string.v2_details_invalid_host
++                        field.name=="server_port" -> R.string.v2_details_invalid_port
++                        else -> R.string.v2_details_invalid
++                    })
++                }
++            }
++        }
++        return result
++    }
++}
 diff --git a/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt b/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt
 index bf48c07..765a6a8 100644
 --- a/app/src/main/java/moe/matsuri/nb4a/ui/MTUPreference.kt
@@ -7671,6 +8139,23 @@ index 0000000..bfad995
 +    <stroke android:color="@color/dialog_edge" android:width="1dp" />
 +    <corners android:radius="24dp" />
 +</shape>
+diff --git a/app/src/main/res/drawable/drawer_mark.xml b/app/src/main/res/drawable/drawer_mark.xml
+new file mode 100644
+index 0000000..f77da6c
+--- /dev/null
++++ b/app/src/main/res/drawable/drawer_mark.xml
+@@ -0,0 +1,11 @@
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="52dp" android:height="52dp"
++    android:viewportWidth="108" android:viewportHeight="108">
++    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.34" android:scaleY="1.34">
++        <path android:fillColor="@color/liquid_accent" android:pathData="M33,75 L33,38 Q33,32 39,32 H43 Q46,32 48,35 L63,55 V38 Q63,32 69,32 H75 V70 Q75,76 69,76 H65 Q62,76 60,73 L45,53 V70 Q45,76 39,76 H33 Z" />
++        <path android:fillColor="@color/liquid_deep" android:pathData="M33,75 V38 Q33,32 39,32 H43 L45,53 V70 Q45,76 39,76 H33 Z" />
++        <path android:fillColor="@color/liquid_deep" android:pathData="M75,33 V70 Q75,76 69,76 H65 L63,55 V38 Q63,32 69,32 H75 Z" />
++        <path android:fillColor="@color/liquid_ink" android:pathData="M33,37 L45,47 V62 Z M75,71 L63,61 V46 Z" />
++        <path android:fillColor="@color/liquid_accent" android:pathData="M33,37 Q33,32 39,32 H43 Q46,32 48,35 L73,68 Q75,71 75,71 Q75,76 69,76 H65 Q62,76 60,73 Z" />
++    </group>
++</vector>
 diff --git a/app/src/main/res/drawable/flow_chip.xml b/app/src/main/res/drawable/flow_chip.xml
 index e82b626..b754858 100644
 --- a/app/src/main/res/drawable/flow_chip.xml
@@ -10102,7 +10587,7 @@ index 0000000..2ffbe6c
 +</LinearLayout>
 diff --git a/app/src/main/res/layout/layout_axis_header.xml b/app/src/main/res/layout/layout_axis_header.xml
 new file mode 100644
-index 0000000..956a86d
+index 0000000..a4248ca
 --- /dev/null
 +++ b/app/src/main/res/layout/layout_axis_header.xml
 @@ -0,0 +1,27 @@
@@ -10120,7 +10605,7 @@ index 0000000..956a86d
 +    <ImageView
 +        android:layout_width="44dp"
 +        android:layout_height="44dp"
-+        android:src="@drawable/nova_mark"
++        android:src="@drawable/drawer_mark"
 +        android:importantForAccessibility="no"
 +        android:layout_marginEnd="12dp" />
 +    <TextView
@@ -17806,7 +18291,7 @@ index 0000000..47e1fe2
 +</resources>
 diff --git a/app/src/main/res/values-zh/updates.xml b/app/src/main/res/values-zh/updates.xml
 new file mode 100644
-index 0000000..05abb92
+index 0000000..a6cd1c4
 --- /dev/null
 +++ b/app/src/main/res/values-zh/updates.xml
 @@ -0,0 +1,34 @@
@@ -17842,14 +18327,14 @@ index 0000000..05abb92
 +    <string name="up_notes">更新日志</string>
 +    <string name="up_no_notes">该版本未提供更新日志。</string>
 +    <string name="up_retry">重试</string>
-+    <string name="up_log">升级 Yamabiko 至 314.72，内含 Tsubasa 1.314.72。保留 sing-box 1.14.13 和 Xray 26.12.31。\n\n减少节点分组滑动时的数据库访问，优化首页表盘绘制与页面切换。\n\n减少空闲时的统计轮询和重复通知。</string>
++    <string name="up_log">补齐 Tsubasa、VLESS + XHTTP 和 JSON 节点的编辑字段。保留原始配置入口，敏感字段默认隐藏。\n\n调整首页添加节点与关于按钮的位置，侧栏使用透明背景的 N 图标。</string>
 +</resources>
 diff --git a/app/src/main/res/values-zh/v2.xml b/app/src/main/res/values-zh/v2.xml
 new file mode 100644
-index 0000000..bb5d7fb
+index 0000000..ec22df4
 --- /dev/null
 +++ b/app/src/main/res/values-zh/v2.xml
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,71 @@
 +<resources>
 +    <string name="v2_mode">运行与省电模式</string>
 +    <string name="v2_buffer_limit">请输入 1 至 4096 KB。</string>
@@ -17901,6 +18386,25 @@ index 0000000..bb5d7fb
 +    <string name="v2_priority">规则从上到下依次匹配，选择出站方式可定位规则。</string>
 +    <string name="v2_import_nodes">导入节点</string>
 +    <string name="v2_priority_label">优先级 %1$d</string>
++    <string name="v2_details_endpoint">连接参数</string>
++    <string name="v2_details_transport">传输方式</string>
++    <string name="v2_details_advanced">高级配置</string>
++    <string name="v2_details_mode">XHTTP 模式</string>
++    <string name="v2_details_extra">附加参数（JSON）</string>
++    <string name="v2_details_source">协议参数</string>
++    <string name="v2_details_invalid">请检查参数格式后重试。</string>
++    <string name="v2_details_invalid_host">请输入域名或 IP 地址，无需填写端口。</string>
++    <string name="v2_details_invalid_port">请输入 1 到 65535 之间的端口号。</string>
++    <string name="v2_details_invalid_config">请检查节点地址和必填参数。</string>
++    <string name="v2_details_required">此项不能为空。</string>
++    <string name="v2_details_empty">使用默认值</string>
++    <string name="v2_details_public">REALITY 公钥</string>
++    <string name="v2_details_short">短 ID</string>
++    <string name="v2_details_tag">标签</string>
++    <string name="v2_details_method">加密方式</string>
++    <string name="v2_details_enabled">启用</string>
++    <string name="v2_details_options">其他参数</string>
++    <string name="v2_details_custom">编辑原始配置</string>
 +</resources>
 diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
 index 43e300e..fc90881 100644
@@ -18256,7 +18760,7 @@ index 597cb26..b5c53e7 100644
 +</resources>
 diff --git a/app/src/main/res/values/updates.xml b/app/src/main/res/values/updates.xml
 new file mode 100644
-index 0000000..827ab42
+index 0000000..02c62e1
 --- /dev/null
 +++ b/app/src/main/res/values/updates.xml
 @@ -0,0 +1,34 @@
@@ -18292,14 +18796,14 @@ index 0000000..827ab42
 +    <string name="up_notes">Release notes</string>
 +    <string name="up_no_notes">No release notes provided.</string>
 +    <string name="up_retry">Retry</string>
-+    <string name="up_log">Updated Yamabiko to 314.72 with Tsubasa 1.314.72. Retained sing-box 1.14.13 and Xray 26.12.31.\n\nReduced database access during group swipes and streamlined Home drawing and tab changes.\n\nReduced polling while idle and skipped duplicate speed notifications.</string>
++    <string name="up_log">Edit Tsubasa, VLESS + XHTTP and imported JSON profiles field by field. Sensitive values stay hidden until revealed. The raw configuration editor remains available.\n\nSwapped Add and About on Home. The drawer now uses a transparent N logo.</string>
 +</resources>
 diff --git a/app/src/main/res/values/v2.xml b/app/src/main/res/values/v2.xml
 new file mode 100644
-index 0000000..dffce3f
+index 0000000..11bbe1b
 --- /dev/null
 +++ b/app/src/main/res/values/v2.xml
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,77 @@
 +<resources>
 +    <string name="v2_mode">Power mode</string>
 +    <string name="v2_buffer_limit">Enter a value from 1 to 4096 KB.</string>
@@ -18357,6 +18861,25 @@ index 0000000..dffce3f
 +    <string name="v2_priority">Rules match from top to bottom. Tap a destination to locate a rule.</string>
 +    <string name="v2_import_nodes">Import nodes</string>
 +    <string name="v2_priority_label">Priority %1$d</string>
++    <string name="v2_details_endpoint">Connection</string>
++    <string name="v2_details_transport">Transport</string>
++    <string name="v2_details_advanced">Advanced configuration</string>
++    <string name="v2_details_mode">XHTTP mode</string>
++    <string name="v2_details_extra">Extra parameters (JSON)</string>
++    <string name="v2_details_source">Protocol details</string>
++    <string name="v2_details_invalid">Check the format and try again.</string>
++    <string name="v2_details_invalid_host">Enter a host name or IP address without a port.</string>
++    <string name="v2_details_invalid_port">Enter a port from 1 to 65535.</string>
++    <string name="v2_details_invalid_config">Check the endpoint and required fields in the node configuration.</string>
++    <string name="v2_details_required">Enter a value.</string>
++    <string name="v2_details_empty">Default</string>
++    <string name="v2_details_public">REALITY public key</string>
++    <string name="v2_details_short">Short ID</string>
++    <string name="v2_details_tag">Tag</string>
++    <string name="v2_details_method">Method</string>
++    <string name="v2_details_enabled">Enabled</string>
++    <string name="v2_details_options">Additional options</string>
++    <string name="v2_details_custom">Edit raw configuration</string>
 +</resources>
 diff --git a/app/src/main/res/xml/global_preferences.xml b/app/src/main/res/xml/global_preferences.xml
 index 64f4f79..dbbcc4d 100644
@@ -18686,6 +19209,98 @@ index 0000000..0734a9f
 +        graph[3L] = listOf(2L)
 +        assertFalse(validChain(1L, 9L) { graph[it].orEmpty() })
 +        assertTrue(validChain(1L, 0L) { if (it < 10000L) listOf(it + 1) else emptyList() })
++    }
++}
+diff --git a/app/src/test/java/io/nekohasekai/sagernet/NodeDetailsTest.kt b/app/src/test/java/io/nekohasekai/sagernet/NodeDetailsTest.kt
+new file mode 100644
+index 0000000..d52d678
+--- /dev/null
++++ b/app/src/test/java/io/nekohasekai/sagernet/NodeDetailsTest.kt
+@@ -0,0 +1,86 @@
++package io.nekohasekai.sagernet
++
++import io.nekohasekai.sagernet.fmt.XHttp
++import moe.matsuri.nb4a.proxy.config.NodeDetails
++import org.json.JSONObject
++import org.junit.Assert.*
++import org.junit.Test
++
++class NodeDetailsTest {
++    private val id = "00112233-4455-4677-8899-aabbccddeeff"
++    private val xhttp = JSONObject().put("type","xray-xhttp").put("server","stale.test")
++        .put("server_port",80).put("future",123)
++        .put("link","vless://$id@demo.test:443?type=splithttp&mode=auto&security=tls&serverName=a.test&path=%2Fone%2Btwo&unknown=x%2By&alpn=h2#My%20Node").toString()
++    private fun change(src:String, key:String, text:String):String {
++        val editor = NodeDetails(src,true)
++        return editor.change(editor.fields().single { it.name == key },text)
++    }
++
++    @Test fun xhttpRoundTrip() {
++        val rows = NodeDetails(xhttp,true).fields().associateBy { it.name }
++        assertEquals("/one+two",rows["path"]!!.value)
++        assertEquals("a.test",rows["sni"]!!.value)
++        assertEquals("demo.test",rows["server"]!!.value)
++        assertTrue(rows["uuid"]!!.secret)
++        assertTrue("alpn" in rows && "pbk" !in rows)
++        var doc = change(xhttp,"server","[2001:db8::1]")
++        doc = change(doc,"server_port","8443")
++        doc = change(doc,"sni","new.test")
++        doc = change(doc,"path","/ +#?&中文")
++        val obj = JSONObject(doc)
++        val link = obj.getString("link")
++        assertEquals(123,obj.getInt("future"))
++        assertEquals("2001:db8::1",obj.getString("server"))
++        assertEquals(8443,obj.getInt("server_port"))
++        assertTrue(link.contains("@[2001:db8::1]:8443?"))
++        assertTrue(link.contains("unknown=x%2By"))
++        assertTrue(link.endsWith("#My%20Node"))
++        assertEquals("/ +#?&中文", XHttp.param(link,"path"))
++        assertEquals("", XHttp.param(link,"serverName"))
++        assertEquals("new.test", XHttp.param(link,"sni"))
++        NodeDetails(doc,true).verify()
++    }
++
++    @Test fun realityFields() {
++        var doc = change(xhttp,"security","reality")
++        assertTrue(runCatching { NodeDetails(doc,true).verify() }.isFailure)
++        doc = change(doc,"pbk","a-key")
++        doc = change(doc,"sid","00ff")
++        val keys = NodeDetails(doc,true).fields().map { it.name }
++        assertTrue("pbk" in keys && "sid" in keys && "alpn" !in keys)
++        val settings = JSONObject(XHttp.config(JSONObject(doc).getString("link"),1080,1081))
++            .getJSONArray("outbounds").getJSONObject(0).getJSONObject("streamSettings").getJSONObject("realitySettings")
++        assertEquals("00ff",settings.getString("shortId"))
++        assertEquals("a-key",settings.getString("publicKey"))
++        NodeDetails(doc,true).verify()
++    }
++
++    @Test fun tsubasaPreservesCredentialsAndUnknowns() {
++        val src = """{"type":"tsubasa","server":"demo.test","server_port":1234,"password":"a+b@c","obfs":"none","new_flag":true}"""
++        val rows = NodeDetails(src,true).fields()
++        assertTrue(rows.single { it.name=="password" }.secret)
++        assertTrue(rows.single { it.name=="network" }.fixed)
++        val changed = change(change(src,"obfs","tls"),"server_port","4321")
++        val obj = JSONObject(changed)
++        assertEquals("a+b@c",obj.getString("password"))
++        assertEquals(4321,obj.getInt("server_port"))
++        assertEquals("tls",obj.getString("obfs"))
++        assertTrue(obj.getBoolean("new_flag"))
++        NodeDetails(changed,true).verify()
++        for (port in listOf("0","65536","x"))
++            assertTrue(runCatching { change(src,"server_port",port) }.isFailure)
++        assertTrue(runCatching { change(src,"server","host.test:123") }.isFailure)
++        assertTrue(runCatching { change(src,"password","") }.isFailure)
++    }
++
++    @Test fun customOutboundTypeSafety() {
++        val src = """{"type":"trojan","server":"a.test","server_port":443,"password":"secret","tls":{"enabled":true,"server_name":"old.test","alpn":["h2"]}}"""
++        val doc = JSONObject(change(change(src,"server_name","new.test"),"enabled","false"))
++        assertEquals(443,doc.getInt("server_port"))
++        val tls = doc.getJSONObject("tls")
++        assertEquals("new.test",tls.getString("server_name"))
++        assertEquals("h2",tls.getJSONArray("alpn").getString(0))
++        assertEquals(false,tls.get("enabled"))
++        assertTrue(NodeDetails(src,true).fields().single { it.name=="password" }.secret)
 +    }
 +}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/NodeSearchTest.kt b/app/src/test/java/io/nekohasekai/sagernet/NodeSearchTest.kt
@@ -19034,7 +19649,7 @@ index 0000000..732b840
 +    }
 +}
 diff --git a/buildScript/lib/assets.sh b/buildScript/lib/assets.sh
-index 7c07c55..b8c315f 100755
+index 7c07c55..c748ca6 100755
 --- a/buildScript/lib/assets.sh
 +++ b/buildScript/lib/assets.sh
 @@ -8,21 +8,29 @@ mkdir -p $DIR
@@ -19068,7 +19683,7 @@ index 7c07c55..b8c315f 100755
  
  ####
 -VERSION_GEOSITE=`get_latest_release "SagerNet/sing-geosite"`
-+VERSION_GEOSITE=`get_latest_release "SagerNet/sing-geosite" 20261225104325`
++VERSION_GEOSITE=`get_latest_release "SagerNet/sing-geosite" 20270101043415`
  echo VERSION_GEOSITE=$VERSION_GEOSITE
  echo -n $VERSION_GEOSITE > geosite.version.txt
 -curl -fLSsO https://github.com/SagerNet/sing-geosite/releases/download/$VERSION_GEOSITE/geosite.db
@@ -19374,7 +19989,7 @@ index e1fab6c..783b7f8 100644
  gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
  gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 diff --git a/nb4a.properties b/nb4a.properties
-index 201b34e..b9c2562 100644
+index 201b34e..08afaf9 100644
 --- a/nb4a.properties
 +++ b/nb4a.properties
 @@ -1,4 +1,4 @@
@@ -19382,6 +19997,6 @@ index 201b34e..b9c2562 100644
 -VERSION_NAME=1.4.2-liquid.2
 -PRE_VERSION_NAME=1.4.2-liquid.2-tsubasa
 -VERSION_CODE=48
-+VERSION_NAME=2.2.2
-+PRE_VERSION_NAME=2.2.2-obsidian.1
++VERSION_NAME=2.2.3
++PRE_VERSION_NAME=2.2.3-obsidian.1
 +VERSION_CODE=80
