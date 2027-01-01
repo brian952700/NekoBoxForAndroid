@@ -1820,7 +1820,7 @@ index effbc58..da5a5b8 100644
                      } catch (_: IllegalArgumentException) {
                      }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
-index f52d899..885e816 100644
+index f52d899..fd49176 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AssetsActivity.kt
 @@ -4,6 +4,7 @@ import android.os.Bundle
@@ -1831,7 +1831,15 @@ index f52d899..885e816 100644
  import android.view.MenuItem
  import android.view.ViewGroup
  import androidx.activity.result.contract.ActivityResultContracts
-@@ -37,6 +38,8 @@ class AssetsActivity : ThemedActivity() {
+@@ -21,7 +22,6 @@ import libcore.Libcore
+ import moe.matsuri.nb4a.utils.Util
+ import org.json.JSONObject
+ import java.io.File
+-import java.io.FileWriter
+ import java.util.*
+ import java.util.concurrent.atomic.AtomicInteger
+ 
+@@ -37,6 +37,8 @@ class AssetsActivity : ThemedActivity() {
          val binding = LayoutAssetsBinding.inflate(layoutInflater)
          layout = binding
          setContentView(binding.root)
@@ -1840,7 +1848,27 @@ index f52d899..885e816 100644
  
          setSupportActionBar(findViewById(R.id.toolbar))
          supportActionBar?.apply {
-@@ -94,6 +97,7 @@ class AssetsActivity : ThemedActivity() {
+@@ -51,7 +53,6 @@ class AssetsActivity : ThemedActivity() {
+ 
+         binding.refreshLayout.setOnRefreshListener {
+             adapter.reloadAssets()
+-            binding.refreshLayout.isRefreshing = false
+         }
+         binding.flowImport.setOnClickListener { startFilesForResult(importFile, "*/*") }
+         binding.flowReload.setOnClickListener { adapter.reloadAssets() }
+@@ -73,8 +74,10 @@ class AssetsActivity : ThemedActivity() {
+ 
+             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                 val index = viewHolder.bindingAdapterPosition
++                val item = (viewHolder as AssetHolder).file
++                if (index < 2 || adapter.assets.getOrNull(index) != item) return
+                 adapter.remove(index)
+-                undoManager.remove(index to (viewHolder as AssetHolder).file)
++                undoManager.remove(index to item)
+             }
+ 
+             override fun onMove(
+@@ -94,42 +97,31 @@ class AssetsActivity : ThemedActivity() {
  
      override fun onCreateOptionsMenu(menu: Menu): Boolean {
          menuInflater.inflate(R.menu.import_asset_menu, menu)
@@ -1848,7 +1876,113 @@ index f52d899..885e816 100644
          return true
      }
  
-@@ -209,6 +213,16 @@ class AssetsActivity : ThemedActivity() {
+     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
+         if (file != null) {
+-            val fileName = contentResolver.query(file, null, null, null, null)?.use { cursor ->
+-                cursor.moveToFirst()
+-                cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME).let(cursor::getString)
+-            }?.takeIf { it.isNotBlank() } ?: file.pathSegments.last()
+-                .substringAfterLast('/')
+-                .substringAfter(':')
+-
+-            if (!fileName.endsWith(".db")) {
+-                alert(getString(R.string.route_not_asset, fileName)).show()
+-                return@registerForActivityResult
+-            }
+-            val filesDir = getExternalFilesDir(null) ?: filesDir
+-
+-            runOnDefaultDispatcher {
+-                val outFile = File(filesDir, fileName).apply {
+-                    parentFile?.mkdirs()
+-                }
+-
+-                contentResolver.openInputStream(file)?.use(outFile.outputStream())
+-
+-                File(outFile.parentFile, outFile.nameWithoutExtension + ".version.txt").apply {
+-                    if (isFile) delete()
+-                    createNewFile()
+-                    val fw = FileWriter(this)
+-                    fw.write("Custom")
+-                    fw.close()
++            runOnIoDispatcher {
++                try {
++                    val name = contentResolver.query(file, null, null, null, null)?.use { cursor ->
++                        val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
++                        if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
++                    }?.takeIf { it.isNotBlank() } ?: file.lastPathSegment.orEmpty().substringAfterLast('/').substringAfterLast(':')
++                    val dir = getExternalFilesDir(null) ?: filesDir
++                    require(validRuleFile(name)) { getString(R.string.route_not_asset, name) }
++                    val target = File(dir, name)
++                    val input = checkNotNull(contentResolver.openInputStream(file))
++                    input.use { stream ->
++                        replaceRuleFile(target) { temp -> temp.outputStream().use { stream.copyTo(it) } }
++                    }
++                    File(dir, target.nameWithoutExtension + ".version.txt").writeText("Custom")
++                    adapter.reloadAssets()
++                } catch (e: Exception) {
++                    onMainDispatcher { if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow() }
+                 }
+-
+-                adapter.reloadAssets()
+             }
+-
+         }
+     }
+ 
+@@ -153,16 +145,18 @@ class AssetsActivity : ThemedActivity() {
+         }
+ 
+         fun reloadAssets() {
+-            val filesDir = getExternalFilesDir(null) ?: filesDir
+-            val files = filesDir.listFiles()
+-                ?.filter { it.isFile && it.name.endsWith(".db") && it.name !in assetNames }
+-            assets.clear()
+-            assets.add(File(filesDir, "geoip.db"))
+-            assets.add(File(filesDir, "geosite.db"))
+-            if (files != null) assets.addAll(files)
+-
+-            layout.refreshLayout.post {
+-                notifyDataSetChanged()
++            runOnIoDispatcher {
++                val dir = getExternalFilesDir(null) ?: filesDir
++                val snapshot = assetNames.map { File(dir, it) } + dir.listFiles().orEmpty()
++                    .filter { it.isFile && validRuleFile(it.name) && it.name !in assetNames }
++                    .sortedBy { it.name }
++                onMainDispatcher {
++                    if (isFinishing || isDestroyed) return@onMainDispatcher
++                    assets.clear()
++                    assets.addAll(snapshot)
++                    notifyDataSetChanged()
++                    layout.refreshLayout.isRefreshing = false
++                }
+             }
+         }
+ 
+@@ -185,15 +179,20 @@ class AssetsActivity : ThemedActivity() {
+ 
+         override fun undo(actions: List<Pair<Int, File>>) {
+             for ((index, item) in actions) {
+-                assets.add(index, item)
+-                notifyItemInserted(index)
++                if (item in assets) continue
++                val position = index.coerceIn(0, assets.size)
++                assets.add(position, item)
++                notifyItemInserted(position)
+             }
+         }
+ 
+         override fun commit(actions: List<Pair<Int, File>>) {
+             val groups = actions.map { it.second }.toTypedArray()
+             runOnDefaultDispatcher {
+-                groups.forEach { it.deleteRecursively() }
++                groups.filter { it.name !in assetNames && it.isFile }.forEach {
++                    if (it.delete()) File(it.parentFile, it.nameWithoutExtension + ".version.txt").delete()
++                }
++                reloadAssets()
+             }
+         }
+ 
+@@ -209,6 +208,16 @@ class AssetsActivity : ThemedActivity() {
              this.file = file
  
              binding.assetName.text = file.name
@@ -1865,7 +1999,7 @@ index f52d899..885e816 100644
              val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")
  
              val localVersion = if (file.isFile) {
-@@ -228,7 +242,8 @@ class AssetsActivity : ThemedActivity() {
+@@ -228,7 +237,8 @@ class AssetsActivity : ThemedActivity() {
  
              binding.assetStatus.text = getString(R.string.route_asset_status, localVersion)
  
@@ -1875,7 +2009,7 @@ index f52d899..885e816 100644
              binding.rulesUpdate.setOnClickListener {
                  updating.incrementAndGet()
                  layout.refreshLayout.isEnabled = false
-@@ -244,8 +259,10 @@ class AssetsActivity : ThemedActivity() {
+@@ -244,8 +254,10 @@ class AssetsActivity : ThemedActivity() {
                      }
  
                      onMainDispatcher {
@@ -1888,12 +2022,102 @@ index f52d899..885e816 100644
                          if (updating.decrementAndGet() == 0) {
                              layout.refreshLayout.isEnabled = true
                          }
-@@ -364,4 +381,4 @@ class AssetsActivity : ThemedActivity() {
+@@ -275,10 +287,10 @@ class AssetsActivity : ThemedActivity() {
+     )
+ 
+     suspend fun updateAsset(file: File, versionFile: File, localVersion: String) {
+-        var fileName = file.name
++        val fileName = file.name
+ 
+-        val ruleProvider = rulesProviders[DataStore.rulesProvider]
+-        val repo = ruleProvider.repoByFileName[fileName]
++        val ruleProvider = rulesProviders.getOrNull(DataStore.rulesProvider) ?: rulesProviders.first()
++        val repo = ruleProvider.repoByFileName.getValue(fileName)
+ 
+         val client = Libcore.newHttpClient().apply {
+             modernTLS()
+@@ -292,7 +304,8 @@ class AssetsActivity : ThemedActivity() {
+             }.execute()
+ 
+             val release = JSONObject(Util.getStringBox(response.contentString))
+-            val tagName = release.optString("tag_name")
++            val tagName = release.getString("tag_name")
++            require(tagName.isNotBlank())
+ 
+             if (tagName == localVersion) {
+                 onMainDispatcher {
+@@ -304,22 +317,21 @@ class AssetsActivity : ThemedActivity() {
+             val releaseAssets = release.getJSONArray("assets").filterIsInstance<JSONObject>()
+             val assetToDownload = releaseAssets.find { it.getStr("name") == fileName }
+                 ?: error("File $fileName not found in release ${release["url"]}")
+-            val browserDownloadUrl = assetToDownload.getStr("browser_download_url")
++            val browserDownloadUrl = assetToDownload.getString("browser_download_url")
+ 
+             response = client.newRequest().apply {
+                 setURL(browserDownloadUrl)
+             }.execute()
+ 
+-            val cacheFile = File(file.parentFile, file.name + ".tmp")
+-            cacheFile.parentFile?.mkdirs()
+-
+-            response.writeTo(cacheFile.canonicalPath)
+-
+-            if (fileName.endsWith(".xz")) {
+-                Libcore.unxz(cacheFile.absolutePath, file.absolutePath)
+-                cacheFile.delete()
+-            } else {
+-                cacheFile.renameTo(file)
++            replaceRuleFile(file) { temp ->
++                response.writeTo(temp.canonicalPath)
++                val expected = assetToDownload.getLong("size")
++                check(temp.length() == expected)
++                val digest = assetToDownload.optString("digest")
++                if (digest.startsWith("sha256:")) {
++                    val asset = ReleaseAsset(tagName, "", browserDownloadUrl, expected, digest.removePrefix("sha256:"))
++                    check(UpdatePolicy.matches(temp, asset)) { getString(R.string.up_hash_error) }
++                }
+             }
+ 
+             versionFile.writeText(tagName)
+@@ -364,4 +376,4 @@ class AssetsActivity : ThemedActivity() {
              )
          )
      }
 -}
 \ No newline at end of file
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ChainValidation.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ChainValidation.kt
+new file mode 100644
+index 0000000..f219fd3
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ChainValidation.kt
+@@ -0,0 +1,27 @@
++package io.nekohasekai.sagernet.ui
++
++/** Iterative traversal allows shared subchains while rejecting back edges and self references. */
++internal fun validChain(start: Long, editing: Long, children: (Long) -> List<Long>): Boolean {
++    val seen = HashSet<Long>()
++    val path = HashSet<Long>()
++    val stack = java.util.ArrayDeque<Pair<Long, Iterator<Long>>>()
++    fun enter(id: Long) {
++        path.add(id)
++        stack.addLast(id to children(id).iterator())
++    }
++    if (start == editing) return false
++    enter(start)
++    while (stack.isNotEmpty()) {
++        val (id, next) = stack.last
++        if (!next.hasNext()) {
++            stack.removeLast()
++            path.remove(id)
++            seen.add(id)
++        } else {
++            val child = next.next()
++            if (child == editing || child in path) return false
++            if (child !in seen) enter(child)
++        }
++    }
++    return true
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 index 8fc502e..c687ddf 100644
@@ -3011,7 +3235,7 @@ index 0000000..3eeeb45
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
-index 8a6160d..af69fff 100644
+index 8a6160d..955a96e 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 @@ -26,7 +26,6 @@ import io.nekohasekai.sagernet.ktx.*
@@ -3022,7 +3246,13 @@ index 8a6160d..af69fff 100644
  import moe.matsuri.nb4a.utils.Util
  import moe.matsuri.nb4a.utils.toBytesString
  import java.lang.NumberFormatException
-@@ -49,6 +48,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -44,11 +43,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+         super.onViewCreated(view, savedInstanceState)
+         activity = requireActivity() as MainActivity
++        exportGroupId = savedInstanceState?.getLong("exportGroup") ?: exportGroupId
+ 
+         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
          toolbar.setTitle(R.string.menu_group)
          toolbar.inflateMenu(R.menu.add_group_menu)
          toolbar.setOnMenuItemClickListener(this)
@@ -3032,7 +3262,7 @@ index 8a6160d..af69fff 100644
          view.findViewById<View>(R.id.flow_create).setOnClickListener { toolbar.menu.findItem(R.id.action_new_group)?.let { onMenuItemClick(it) } }
          view.findViewById<View>(R.id.flow_update).setOnClickListener { toolbar.menu.findItem(R.id.action_update_all)?.let { onMenuItemClick(it) } }
  
-@@ -86,6 +88,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -86,6 +89,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
  
              override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                  val index = viewHolder.bindingAdapterPosition
@@ -3040,7 +3270,7 @@ index 8a6160d..af69fff 100644
                  groupAdapter.remove(index)
                  undoManager.remove(index to (viewHolder as GroupHolder).proxyGroup)
              }
-@@ -94,8 +97,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -94,8 +98,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                  recyclerView: RecyclerView,
                  viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
              ): Boolean {
@@ -3050,7 +3280,38 @@ index 8a6160d..af69fff 100644
              }
  
              override fun clearView(
-@@ -168,10 +170,13 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -132,18 +135,23 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+         return true
+     }
+ 
+-    private lateinit var selectedGroup: ProxyGroup
++    private var exportGroupId = 0L
++
++    override fun onSaveInstanceState(outState: Bundle) {
++        outState.putLong("exportGroup", exportGroupId)
++        super.onSaveInstanceState(outState)
++    }
+ 
+     private val exportProfiles =
+         registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
+-            if (data != null) {
+-                runOnDefaultDispatcher {
+-                    val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
++            val id = exportGroupId
++            if (data != null && id > 0) {
++                val resolver = requireContext().contentResolver
++                runOnLifecycleDispatcher {
++                    val profiles = SagerDatabase.proxyDao.getByGroup(id)
+                     val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
+                     try {
+-                        (requireActivity() as MainActivity).contentResolver.openOutputStream(
+-                            data
+-                        )!!.bufferedWriter().use {
++                        checkNotNull(resolver.openOutputStream(data)).bufferedWriter().use {
+                             it.write(links)
+                         }
+                         onMainDispatcher {
+@@ -168,10 +176,13 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
  
          suspend fun reload() {
              val groups = SagerDatabase.groupDao.allGroups().toMutableList()
@@ -3067,7 +3328,7 @@ index 8a6160d..af69fff 100644
                  notifyDataSetChanged()
              }
          }
-@@ -200,31 +205,24 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -200,31 +211,24 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
              return groupList[position].id
          }
  
@@ -3113,7 +3374,7 @@ index 8a6160d..af69fff 100644
          }
  
          fun remove(index: Int) {
-@@ -234,8 +232,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -234,8 +238,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
  
          override fun undo(actions: List<Pair<Int, ProxyGroup>>) {
              for ((index, item) in actions) {
@@ -3126,7 +3387,7 @@ index 8a6160d..af69fff 100644
              }
          }
  
-@@ -248,57 +248,39 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -248,57 +254,39 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          }
  
          override suspend fun groupAdd(group: ProxyGroup) {
@@ -3199,7 +3460,68 @@ index 8a6160d..af69fff 100644
              }
          }
  
-@@ -383,11 +365,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -315,9 +303,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+         undoManager.flush()
+     }
+ 
+-    inner class GroupHolder(binding: LayoutGroupItemBinding) :
+-        RecyclerView.ViewHolder(binding.root),
+-        PopupMenu.OnMenuItemClickListener {
++    inner class GroupHolder(binding: LayoutGroupItemBinding) : RecyclerView.ViewHolder(binding.root) {
+ 
+         lateinit var proxyGroup: ProxyGroup
+         val groupName = binding.groupName
+@@ -329,7 +315,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+         val updateButton = binding.groupUpdate
+         val subscriptionUpdateProgress = binding.subscriptionUpdateProgress
+ 
+-        override fun onMenuItemClick(item: MenuItem): Boolean {
++        private fun onGroupAction(item: MenuItem, group: ProxyGroup): Boolean {
+ 
+             fun export(link: String) {
+                 val success = SagerNet.trySetPrimaryClip(link)
+@@ -340,17 +326,17 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+             when (item.itemId) {
+                 R.id.action_universal_qr -> {
+                     QRCodeDialog(
+-                        proxyGroup.toUniversalLink(), proxyGroup.displayName()
++                        group.toUniversalLink(), group.displayName()
+                     ).showAllowingStateLoss(parentFragmentManager)
+                 }
+ 
+                 R.id.action_universal_clipboard -> {
+-                    export(proxyGroup.toUniversalLink())
++                    export(group.toUniversalLink())
+                 }
+ 
+                 R.id.action_export_clipboard -> {
+                     runOnDefaultDispatcher {
+-                        val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
++                        val profiles = SagerDatabase.proxyDao.getByGroup(group.id)
+                         val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
+                         onMainDispatcher {
+                             SagerNet.trySetPrimaryClip(links)
+@@ -360,15 +346,16 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+                 }
+ 
+                 R.id.action_export_file -> {
+-                    startFilesForResult(exportProfiles, "profiles_${proxyGroup.displayName()}.txt")
++                    exportGroupId = group.id
++                    startFilesForResult(exportProfiles, "profiles_${group.displayName()}.txt")
+                 }
+ 
+                 R.id.action_clear -> {
+                     MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
+-                        .setMessage(R.string.clear_profiles_message)
++                        .setMessage(group.displayName() + "\n\n" + getString(R.string.clear_profiles_message))
+                         .setPositiveButton(R.string.yes) { _, _ ->
+                             runOnDefaultDispatcher {
+-                                GroupManager.clearGroup(proxyGroup.id)
++                                GroupManager.clearGroup(group.id)
+                             }
+                         }
+                         .setNegativeButton(android.R.string.cancel, null)
+@@ -383,11 +370,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          fun bind(group: ProxyGroup) {
              proxyGroup = group
  
@@ -3216,10 +3538,19 @@ index 8a6160d..af69fff 100644
  
              editButton.setOnClickListener {
                  startActivity(Intent(it.context, GroupSettingsActivity::class.java).apply {
-@@ -408,6 +393,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -400,7 +390,6 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+             }
+ 
+             optionsButton.setOnClickListener {
+-                selectedGroup = proxyGroup
+ 
+                 val popup = PopupMenu(requireContext(), it)
+                 popup.menuInflater.inflate(R.menu.group_action_menu, popup.menu)
+@@ -408,7 +397,20 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                  if (proxyGroup.type != GroupType.SUBSCRIPTION) {
                      popup.menu.removeItem(R.id.action_share_subscription)
                  }
+-                popup.setOnMenuItemClickListener(this)
 +                addRowActions(popup.menu, 0, {
 +                    proxyGroup.id == group.id && !proxyGroup.ungrouped && group.id !in GroupUpdater.updating
 +                }, { from, to ->
@@ -3229,10 +3560,15 @@ index 8a6160d..af69fff 100644
 +                    groupAdapter.remove(pos)
 +                    undoManager.remove(pos to group)
 +                })
-                 popup.setOnMenuItemClickListener(this)
++                popup.setOnMenuItemClickListener { item ->
++                    if (groupListView.adapter === groupAdapter && groupAdapter.groupList.any { it.id == group.id }) {
++                        onGroupAction(item, group)
++                    } else false
++                }
                  popup.show()
              }
-@@ -437,7 +431,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+@@ -437,10 +439,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                  }
  
                  subscriptionUpdateProgress.isVisible = false
@@ -3241,7 +3577,14 @@ index 8a6160d..af69fff 100644
                  editButton.isGone = proxyGroup.ungrouped
              }
  
-@@ -490,7 +484,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
++            groupTraffic.isVisible = false
++            groupTraffic.text = ""
++            groupStatus.text = ""
++            groupStatus.setPadding(0, 0, 0, dp2px(4))
+             val subscription = proxyGroup.subscription
+             if (subscription != null && subscription.bytesUsed > 0L) { // SIP008 & Open Online Config
+                 groupTraffic.isVisible = true
+@@ -490,7 +496,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                              getString(R.string.subscription_used, used.toBytesString())
                          }
                      }
@@ -3253,7 +3596,28 @@ index 8a6160d..af69fff 100644
                          text += "\n"
                          text += getString(
                              R.string.subscription_expire,
-@@ -546,4 +543,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -513,9 +522,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+             groupUser.text = subscription?.username ?: ""
+ 
+-            runOnDefaultDispatcher {
++            runOnLifecycleDispatcher {
+                 val size = SagerDatabase.proxyDao.countByGroup(group.id)
+                 onMainDispatcher {
++                    if (!isAdded || proxyGroup !== group || bindingAdapterPosition == RecyclerView.NO_POSITION) return@onMainDispatcher
+                     @Suppress("DEPRECATION") when (group.type) {
+                         GroupType.BASIC -> {
+                             if (size == 0L) {
+@@ -529,7 +539,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+                             groupStatus.text = if (size == 0L) {
+                                 getString(R.string.group_status_empty_subscription)
+                             } else {
+-                                val date = Date(group.subscription!!.lastUpdated * 1000L)
++                                val date = Date((group.subscription?.lastUpdated ?: 0L) * 1000L)
+                                 getString(
+                                     R.string.group_status_proxies_subscription,
+                                     size,
+@@ -546,4 +556,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          }
      }
  
@@ -5493,6 +5857,32 @@ index 0000000..5e5af30
 +    assign(first, slot)
 +    return true
 +}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RuleFiles.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RuleFiles.kt
+new file mode 100644
+index 0000000..beb08cf
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RuleFiles.kt
+@@ -0,0 +1,20 @@
++package io.nekohasekai.sagernet.ui
++
++import java.io.File
++
++internal fun validRuleFile(name: String) = name.length > 3 && name.endsWith(".db") &&
++    name.none { it == '/' || it == '\\' || it.isISOControl() }
++
++/** Stage on the same volume so failed transfers never truncate the active rule database. */
++internal fun replaceRuleFile(target: File, transfer: (File) -> Unit) {
++    require(validRuleFile(target.name))
++    val dir = requireNotNull(target.parentFile)
++    check(dir.isDirectory || dir.mkdirs())
++    val temp = File.createTempFile("rules-", ".tmp", dir)
++    try {
++        transfer(temp)
++        check(temp.length() > 0 && temp.renameTo(target))
++    } finally {
++        temp.delete()
++    }
++}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt
 index 99f6f64..1a7aa10 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt
@@ -6418,10 +6808,10 @@ index 9925af4..2a097c0 100644
                  }
                  MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_panel_url)
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
-index ed079f3..c44d41f 100644
+index ed079f3..3d36a65 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
-@@ -27,7 +27,9 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
+@@ -27,7 +27,10 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
  import io.nekohasekai.sagernet.fmt.internal.ChainBean
  import io.nekohasekai.sagernet.ktx.*
  import io.nekohasekai.sagernet.ui.ProfileSelectActivity
@@ -6429,10 +6819,11 @@ index ed079f3..c44d41f 100644
 +import io.nekohasekai.sagernet.ui.adaptProfileRow
 +import io.nekohasekai.sagernet.ui.addRowActions
 +import io.nekohasekai.sagernet.ui.nameAction
++import io.nekohasekai.sagernet.ui.validChain
  
  class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout_chain_settings) {
  
-@@ -63,6 +65,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -63,6 +66,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
  
          supportActionBar!!.setTitle(R.string.chain_settings)
          configurationList = findViewById(R.id.configuration_list)
@@ -6440,7 +6831,7 @@ index ed079f3..c44d41f 100644
          layoutManager = FixedLinearLayoutManager(configurationList)
          configurationList.layoutManager = layoutManager
          configurationAdapter = ProxiesAdapter()
-@@ -121,28 +124,24 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -121,28 +125,24 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
      inner class ProxiesAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
  
          suspend fun reload() {
@@ -6476,7 +6867,7 @@ index ed079f3..c44d41f 100644
              proxyList.removeAt(index - 1)
              notifyItemRemoved(index)
              DataStore.dirty = true
-@@ -178,29 +177,25 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -178,29 +178,14 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
  
      }
  
@@ -6488,20 +6879,10 @@ index ed079f3..c44d41f 100644
 +    private fun testProfileAllowed(profile: ProxyEntity): Boolean {
 +        val target = DataStore.editingId
 +        if (profile.id == target) return false
-+        // Inspect the candidate chain, including indirect references to the item being edited.
-+        // A damaged imported cycle must never cause unbounded recursion.
-+        val stack = HashSet<Long>()
-+        val checked = HashSet<Long>()
-+        fun allowed(row: ProxyEntity): Boolean {
-+            if (row.id == target || row.id in stack) return false
-+            if (row.id in checked || row.type != ProxyEntity.TYPE_CHAIN) return true
-+            val children = row.chainBean?.proxies ?: return false
-+            if (target in children || stack.size >= 128) return false
-+            stack.add(row.id)
-+            if (children.isNotEmpty() && !ProfileManager.getProfiles(children).all { allowed(it) }) return false
-+            stack.remove(row.id)
-+            checked.add(row.id)
-+            return true
++        if (profile.type != ProxyEntity.TYPE_CHAIN) return true
++        return validChain(profile.id, target) { id ->
++            val row = if (id == profile.id) profile else ProfileManager.getProfile(id)
++            if (row?.type == ProxyEntity.TYPE_CHAIN) row.chainBean?.proxies.orEmpty() else emptyList()
          }
 -
 -        return true
@@ -6520,11 +6901,10 @@ index ed079f3..c44d41f 100644
 -            }
 -        }
 -        return false
-+        return allowed(profile)
      }
  
      var replacing = 0
-@@ -208,13 +203,11 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -208,13 +193,11 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
      val selectProfileForAdd =
          registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { (resultCode, data) ->
              if (resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
@@ -6541,7 +6921,7 @@ index ed079f3..c44d41f 100644
  
                  if (!testProfileAllowed(profile)) {
                      onMainDispatcher {
-@@ -224,7 +217,9 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -224,7 +207,9 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                      }
                  } else {
                      configurationList.post {
@@ -6551,7 +6931,7 @@ index ed079f3..c44d41f 100644
                              proxyList[replacing - 1] = profile
                              configurationAdapter.notifyItemChanged(replacing)
                          } else {
-@@ -258,17 +253,33 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -258,17 +243,33 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
          val trafficText: TextView = binding.trafficText
          val editButton = binding.edit
          val shareLayout = binding.share
@@ -6586,7 +6966,7 @@ index ed079f3..c44d41f 100644
              trafficText.isVisible = showTraffic
              if (showTraffic) {
                  trafficText.text = itemView.context.getString(
-@@ -279,6 +290,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -279,6 +280,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
              }
  
              editButton.setOnClickListener {
@@ -6594,7 +6974,7 @@ index ed079f3..c44d41f 100644
                  replacing = bindingAdapterPosition
                  selectProfileForAdd.launch(Intent(
                      this@ChainSettingsActivity, ProfileSelectActivity::class.java
-@@ -287,7 +299,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -287,7 +289,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                  })
              }
  
@@ -18012,6 +18392,29 @@ index 64f4f79..dbbcc4d 100644
              app:key="showBottomBar"
              app:title="@string/show_bottom_bar" />
      </PreferenceCategory>
+diff --git a/app/src/test/java/io/nekohasekai/sagernet/ChainValidationTest.kt b/app/src/test/java/io/nekohasekai/sagernet/ChainValidationTest.kt
+new file mode 100644
+index 0000000..0734a9f
+--- /dev/null
++++ b/app/src/test/java/io/nekohasekai/sagernet/ChainValidationTest.kt
+@@ -0,0 +1,17 @@
++package io.nekohasekai.sagernet
++
++import io.nekohasekai.sagernet.ui.validChain
++import org.junit.Assert.*
++import org.junit.Test
++
++class ChainValidationTest {
++    @Test fun nestedChains() {
++        val graph = mutableMapOf(1L to listOf(2L, 3L), 2L to listOf(3L), 3L to listOf(4L))
++        assertTrue(validChain(1L, 8L) { graph[it].orEmpty() })
++        assertFalse(validChain(1L, 1L) { graph[it].orEmpty() })
++        assertFalse(validChain(1L, 4L) { graph[it].orEmpty() })
++        graph[3L] = listOf(2L)
++        assertFalse(validChain(1L, 9L) { graph[it].orEmpty() })
++        assertTrue(validChain(1L, 0L) { if (it < 10000L) listOf(it + 1) else emptyList() })
++    }
++}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/NodeSearchTest.kt b/app/src/test/java/io/nekohasekai/sagernet/NodeSearchTest.kt
 new file mode 100644
 index 0000000..ce7cc98
@@ -18150,6 +18553,45 @@ index 0000000..0e78dd3
 +                assertEquals(slots, rows.map { it.slot })
 +            }
 +        }
++    }
++}
+diff --git a/app/src/test/java/io/nekohasekai/sagernet/RuleFilesTest.kt b/app/src/test/java/io/nekohasekai/sagernet/RuleFilesTest.kt
+new file mode 100644
+index 0000000..b1ea7c3
+--- /dev/null
++++ b/app/src/test/java/io/nekohasekai/sagernet/RuleFilesTest.kt
+@@ -0,0 +1,33 @@
++package io.nekohasekai.sagernet
++
++import io.nekohasekai.sagernet.ui.*
++import java.io.File
++import java.io.IOException
++import org.junit.Assert.*
++import org.junit.Test
++import org.junit.Rule
++import org.junit.rules.TemporaryFolder
++
++class RuleFilesTest {
++    @get:Rule val dir = TemporaryFolder()
++
++    @Test fun databaseNames() {
++        for (bad in listOf(".db", "rules.txt", "folder/rules.db", "folder\\rules.db", "a\nb.db")) {
++            assertFalse(validRuleFile(bad))
++        }
++        assertTrue(validRuleFile("custom-规则.db"))
++    }
++
++    @Test fun interruptedOrEmptyDownloadsKeepPreviousDatabase() {
++        val f = File(dir.root, "geoip.db")
++        f.writeText("old")
++        assertThrows(IOException::class.java) {
++            replaceRuleFile(f) { it.writeText("partial"); throw IOException() }
++        }
++        assertThrows(IllegalStateException::class.java) { replaceRuleFile(f) {} }
++        assertEquals("old", f.readText())
++        assertEquals(1, dir.root.listFiles()!!.size)
++        replaceRuleFile(f) { it.writeText("new") }
++        assertEquals("new", f.readText())
 +    }
 +}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt b/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt
