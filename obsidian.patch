@@ -1182,10 +1182,10 @@ index 86a1cef..870183b 100644
                  bean.finalPort = bean.serverPort
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java b/app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java
 new file mode 100644
-index 0000000..19979c0
+index 0000000..392454a
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/fmt/XHttp.java
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,110 @@
 +package io.nekohasekai.sagernet.fmt;
 +
 +import org.json.JSONArray;
@@ -1283,12 +1283,13 @@ index 0000000..19979c0
 +            if (!param(link,"pqv").isEmpty()) tls.put("mldsa65Verify",param(link,"pqv"));
 +            stream.put("realitySettings",tls);
 +        } else if (!security.equals("none")) throw new IllegalArgumentException("Unknown XHTTP security");
-+        JSONObject user = new JSONObject().put("id",id).put("encryption",value(link,"encryption","none"));
-+        if (!param(link,"flow").isEmpty()) user.put("flow",param(link,"flow"));
-+        JSONObject target = new JSONObject().put("address",address).put("port",mapping)
-+            .put("users",new JSONArray().put(user));
++        // Xray 26.12 uses a single flat VLESS destination. The upstream host stays
++        // in the app's mapping, while the local bridge receives the user credentials.
++        JSONObject settings = new JSONObject().put("address",address).put("port",mapping)
++            .put("id",id).put("encryption",value(link,"encryption","none"));
++        if (!param(link,"flow").isEmpty()) settings.put("flow",param(link,"flow"));
 +        JSONObject outbound = new JSONObject().put("protocol","vless").put("streamSettings",stream)
-+            .put("settings",new JSONObject().put("vnext",new JSONArray().put(target)));
++            .put("settings",settings);
 +        JSONObject inbound = new JSONObject().put("listen",address).put("port",socks).put("protocol","socks")
 +            .put("settings",new JSONObject().put("udp",true).put("ip",address));
 +        return new JSONObject().put("log",new JSONObject().put("loglevel","warning"))
@@ -3235,7 +3236,7 @@ index 0000000..3eeeb45
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
-index 8a6160d..955a96e 100644
+index 8a6160d..db7c42e 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 @@ -26,7 +26,6 @@ import io.nekohasekai.sagernet.ktx.*
@@ -3608,15 +3609,25 @@ index 8a6160d..955a96e 100644
                      @Suppress("DEPRECATION") when (group.type) {
                          GroupType.BASIC -> {
                              if (size == 0L) {
-@@ -529,7 +539,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -529,12 +539,12 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                              groupStatus.text = if (size == 0L) {
                                  getString(R.string.group_status_empty_subscription)
                              } else {
 -                                val date = Date(group.subscription!!.lastUpdated * 1000L)
-+                                val date = Date((group.subscription?.lastUpdated ?: 0L) * 1000L)
-                                 getString(
-                                     R.string.group_status_proxies_subscription,
-                                     size,
+-                                getString(
+-                                    R.string.group_status_proxies_subscription,
+-                                    size,
+-                                    "${date.month + 1} - ${date.date}"
+-                                )
++                                val updated = group.subscription?.lastUpdated ?: 0
++                                if (updated > 0) {
++                                    val date = android.text.format.DateFormat.getDateFormat(groupName.context)
++                                        .format(Date(updated * 1000L))
++                                    getString(R.string.group_status_proxies_subscription, size, date)
++                                } else getString(R.string.group_status_proxies, size)
+                             }
+ 
+                         }
 @@ -546,4 +556,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          }
      }
@@ -18677,6 +18688,46 @@ index 0000000..6709a34
 +        assertFalse(accepts(signed=null))
 +        assertFalse(accepts(signed=sha))
 +        assertFalse(accepts(installed=sha,signed=sha))
++    }
++}
+diff --git a/app/src/test/java/io/nekohasekai/sagernet/XHttpTest.kt b/app/src/test/java/io/nekohasekai/sagernet/XHttpTest.kt
+new file mode 100644
+index 0000000..732b840
+--- /dev/null
++++ b/app/src/test/java/io/nekohasekai/sagernet/XHttpTest.kt
+@@ -0,0 +1,34 @@
++package io.nekohasekai.sagernet
++
++import io.nekohasekai.sagernet.fmt.XHttp
++import org.json.JSONObject
++import org.junit.Assert.*
++import org.junit.Test
++
++class XHttpTest {
++    private val id = "00112233-4455-4677-8899-aabbccddeeff"
++    private val start = "vless://$id@demo.test:443?encryption=none&type="
++
++    @Test fun flatVlessOutboundWithLoopbackMapping() {
++        assertNull(XHttp.parse(start + "ws"))
++        for (mode in listOf("auto", "packet-up", "stream-up", "stream-one")) {
++            for (sec in listOf("tls", "reality")) {
++                val url = start + (if (sec == "tls") "xhttp" else "splithttp") +
++                    "&security=$sec&mode=$mode&sni=demo.test&pbk=test-key&sid=1234&path=%2Fdemo%2Ba"
++                val result = JSONObject(XHttp.config(url, 19080, 19443))
++                val outbound = result.getJSONArray("outbounds").getJSONObject(0)
++                val settings = outbound.getJSONObject("settings")
++                assertFalse(settings.has("vnext") || settings.has("users"))
++                assertEquals("127.0.0.1", settings.getString("address"))
++                assertEquals(19443, settings.getInt("port"))
++                assertEquals(id, settings.getString("id"))
++                assertEquals("none", settings.getString("encryption"))
++                val stream = outbound.getJSONObject("streamSettings")
++                assertEquals(sec, stream.getString("security"))
++                assertEquals("demo.test", stream.getJSONObject(sec + "Settings").getString("serverName"))
++                assertEquals(mode, stream.getJSONObject("xhttpSettings").getString("mode"))
++                assertEquals("/demo+a", stream.getJSONObject("xhttpSettings").getString("path"))
++            }
++        }
 +    }
 +}
 diff --git a/buildScript/lib/assets.sh b/buildScript/lib/assets.sh
