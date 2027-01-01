@@ -68,6 +68,8 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
       - name: Upgrade ARM64 v2.2.2 to v2.2.3 and check manual updates
+        env:
+          BENCHMARK: ${{ inputs.benchmark }}
         run: |
           set -euo pipefail
           mkdir checks
@@ -251,7 +253,7 @@ jobs:
           time.sleep(2)
           nodes=ui()
           PY
-          if [[ "${{ inputs.benchmark }}" == true ]]; then python3 perf.py before; fi
+          if [[ "$BENCHMARK" == true ]]; then python3 perf.py before; fi
           adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-old.txt
           adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/before.txt
           adb shell am force-stop "$pkg"
@@ -271,7 +273,7 @@ jobs:
           cat checks/before.txt checks/after.txt >> "$GITHUB_STEP_SUMMARY"
           adb shell am start -W -n "$screen" | tee checks/launch.txt
           sleep 6
-          if [[ "${{ inputs.benchmark }}" == true ]]; then
+          if [[ "$BENCHMARK" == true ]]; then
           python3 perf.py after
           diff checks/actions-before.txt checks/actions-after.txt
           diff checks/scaled-before.txt checks/scaled-after.txt
