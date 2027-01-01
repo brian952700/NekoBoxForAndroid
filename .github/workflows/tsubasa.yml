@@ -72,7 +72,11 @@ jobs:
           ./xray x25519 > keys
           java -cp .:json.jar Probe "$(awk '/PublicKey/{print $NF}' keys)"
           for cfg in client-*.json; do ./xray run -test -config "$cfg"; done
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 1 -subj /CN=demo.test -addext subjectAltName=DNS:demo.test
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 1 -subj /CN=LoopbackTestCA -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign
+          openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out leaf.csr -subj /CN=demo.test
+          printf '%s\n' 'subjectAltName=DNS:demo.test' 'basicConstraints=critical,CA:FALSE' 'extendedKeyUsage=serverAuth' 'keyUsage=critical,digitalSignature,keyEncipherment' > leaf.ext
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out cert.pem -days 1 -extfile leaf.ext
+          openssl verify -CAfile ca.pem -verify_hostname demo.test cert.pem
           cat > origin.go <<'GO'
           package main
           import ("net/http";"log";"crypto/tls")
@@ -82,10 +86,14 @@ jobs:
           }
           GO
           go build -o origin origin.go
-          export SSL_CERT_FILE="$PWD/cert.pem"
           python3 - <<'PY'
           import json,subprocess as sp,time,pathlib,sys
           from contextlib import ExitStack
+          # Xray ships a root bundle. Trust the disposable CA only in this test copy.
+          test=json.loads(pathlib.Path('client-tls-auto.json').read_text())
+          tlsClient=test['outbounds'][0]['streamSettings']['tlsSettings']
+          tlsClient['certificates']=[{'usage':'verify','certificateFile':'ca.pem'}]
+          pathlib.Path('local-tls-auto.json').write_text(json.dumps(test))
           root=pathlib.Path('site')
           root.mkdir(exist_ok=True)
           (root/'index.html').write_text('xhttp-ok')
@@ -103,7 +111,8 @@ jobs:
                   stream={'network':'xhttp','security':sec,'xhttpSettings':{'path':'/demo','host':'demo.test'},sec+'Settings':tls if sec=='tls' else reality}
                   inbound={'listen':'127.0.0.1','port':19443,'protocol':'vless','settings':{'decryption':'none','users':[{'id':'00112233-4455-4677-8899-aabbccddeeff'}]},'streamSettings':stream}
                   pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[{'protocol':'freedom'}]}))
-                  for file in ['server.json','client-'+sec+'-auto.json']:
+                  client='local-tls-auto.json' if sec=='tls' else 'client-reality-auto.json'
+                  for file in ['server.json',client]:
                       start(stack,['./xray','run','-config',file])
                   time.sleep(2)
                   result=sp.check_output(['curl','--noproxy','','--socks5-hostname','127.0.0.1:19080','-fsS','--max-time','20','http://127.0.0.1:19280/'])
