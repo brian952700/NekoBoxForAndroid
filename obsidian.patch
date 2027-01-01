@@ -1060,7 +1060,7 @@ index ba21dde..bf6a950 100644
      }
  
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
-index dc6d193..e38d539 100644
+index dc6d193..ad0e2d5 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyEntity.kt
 @@ -240,7 +240,7 @@ data class ProxyEntity(
@@ -1090,7 +1090,7 @@ index dc6d193..e38d539 100644
              TYPE_TROJAN_GO -> true
              TYPE_MIERU -> true
              TYPE_NAIVE -> true
-@@ -493,6 +493,24 @@ data class ProxyEntity(
+@@ -493,9 +493,30 @@ data class ProxyEntity(
          @Query("SELECT * FROM proxy_entities WHERE groupId = :groupId ORDER BY userOrder")
          fun getByGroup(groupId: Long): List<ProxyEntity>
  
@@ -1115,13 +1115,50 @@ index dc6d193..e38d539 100644
          @Query("SELECT * FROM proxy_entities WHERE id in (:proxyIds)")
          fun getEntities(proxyIds: List<Long>): List<ProxyEntity>
  
-@@ -543,4 +561,4 @@ data class ProxyEntity(
++        @Query("SELECT EXISTS(SELECT 1 FROM proxy_entities LIMIT 1)")
++        fun hasProfiles(): Boolean
++
+         @Query("SELECT COUNT(*) FROM proxy_entities WHERE groupId = :groupId")
+         fun countByGroup(groupId: Long): Long
+ 
+@@ -543,4 +564,4 @@ data class ProxyEntity(
      override fun describeContents(): Int {
          return 0
      }
 -}
 \ No newline at end of file
 +}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt
+index 27c1060..3bc6705 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/ProxyGroup.kt
+@@ -90,6 +90,10 @@ data class ProxyGroup(
+ 
+     @androidx.room.Dao
+     interface Dao {
++        @Query("UPDATE proxy_groups SET userOrder=:position WHERE id=:id")
++        fun updatePosition(id: Long, position: Long)
++
++
+ 
+         @Query("SELECT * FROM proxy_groups ORDER BY userOrder")
+         fun allGroups(): List<ProxyGroup>
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/database/RuleEntity.kt b/app/src/main/java/io/nekohasekai/sagernet/database/RuleEntity.kt
+index 7d610c5..db79dae 100644
+--- a/app/src/main/java/io/nekohasekai/sagernet/database/RuleEntity.kt
++++ b/app/src/main/java/io/nekohasekai/sagernet/database/RuleEntity.kt
+@@ -64,6 +64,11 @@ data class RuleEntity(
+ 
+     @androidx.room.Dao
+     interface Dao {
++        @Query("UPDATE rules SET userOrder=:position WHERE id=:id")
++        fun updatePosition(id: Long, position: Long)
++
++        @Query("UPDATE rules SET enabled=:enabled WHERE id=:id")
++        fun setEnabled(id: Long, enabled: Boolean)
+ 
+         @Query("SELECT * from rules WHERE (packages != '') AND enabled = 1")
+         fun checkVpnNeeded(): List<RuleEntity>
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt b/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
 index 86a1cef..870183b 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/fmt/ConfigBuilder.kt
@@ -1483,7 +1520,7 @@ index 0000000..a57fc8e
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
-index bc05b22..b0452f2 100644
+index bc05b22..6db2c84 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 @@ -10,7 +10,6 @@ import android.os.PowerManager
@@ -1576,7 +1613,7 @@ index bc05b22..b0452f2 100644
 -                                .subText(Libcore.versionBox())
 -                                .setOnClickAction { }
 +                                .text(getString(R.string.version_x, "sing-box + Xray"))
-+                                .subText("sing-box " + Libcore.versionBox() + "\nXray 26.3.27\nYamabiko 313.05")
++                                .subText(Libcore.versionBox() + "\nXray 26.12.31\nYamabiko 313.05")
                                  .build())
                          .addItem(
                              MaterialAboutActionItem.Builder()
@@ -1859,7 +1896,7 @@ index f52d899..885e816 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
-index 8fc502e..1f3ec70 100644
+index 8fc502e..c687ddf 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ConfigurationFragment.kt
 @@ -95,7 +95,10 @@ import io.nekohasekai.sagernet.widget.UndoSnackbarManager
@@ -2017,13 +2054,35 @@ index 8fc502e..1f3ec70 100644
  
              runOnDefaultDispatcher {
                  var newGroupList = ArrayList(SagerDatabase.groupDao.allGroups())
-@@ -949,12 +972,14 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -933,28 +956,22 @@ class ConfigurationFragment @JvmOverloads constructor(
+                     }
+                 }
+ 
+-                var selectedGroup = selectedItem?.groupId ?: DataStore.currentGroupId()
+-                var set = false
+-                if (selectedGroup > 0L) {
+-                    selectedGroupIndex = newGroupList.indexOfFirst { it.id == selectedGroup }
+-                    set = true
+-                } else if (groupList.size == 1) {
+-                    selectedGroup = groupList[0].id
+-                    if (DataStore.selectedGroup != selectedGroup) {
+-                        DataStore.selectedGroup = selectedGroup
+-                    }
+-                }
+-
++                val selectedGroup = selectedItem?.groupId ?: DataStore.currentGroupId()
++                val target = newGroupList.indexOfFirst { it.id == selectedGroup }.coerceAtLeast(0)
+                 val runFunc = if (now) activity?.let { it::runOnUiThread } else groupPager::post
                  if (runFunc != null) {
-                     runFunc {
+-                    runFunc {
++                    runFunc applyGroups@{
++                        if (view == null || groupPager.adapter !== this@GroupPagerAdapter) return@applyGroups
++                        selectedGroupIndex = target
                          groupList = newGroupList
 +                        updateGroupHint()
                          notifyDataSetChanged()
-                         if (set) groupPager.setCurrentItem(selectedGroupIndex, false)
+-                        if (set) groupPager.setCurrentItem(selectedGroupIndex, false)
++                        if (newGroupList.isNotEmpty()) groupPager.setCurrentItem(target, false)
                          val hideTab = groupList.size < 2
                          tabLayout.isGone = hideTab
 -                        toolbar.elevation = if (hideTab) 0F else dp2px(4).toFloat()
@@ -2033,7 +2092,7 @@ index 8fc502e..1f3ec70 100644
                              groupPager.registerOnPageChangeCallback(updateSelectedCallback)
                          }
                      }
-@@ -973,7 +998,6 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -973,7 +990,6 @@ class ConfigurationFragment @JvmOverloads constructor(
          override fun createFragment(position: Int): Fragment {
              return GroupFragment().apply {
                  proxyGroup = groupList[position]
@@ -2041,23 +2100,62 @@ index 8fc502e..1f3ec70 100644
                  if (position == selectedGroupIndex) {
                      selected = true
                  }
-@@ -991,6 +1015,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -990,7 +1006,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+ 
          override suspend fun groupAdd(group: ProxyGroup) {
              tabLayout.post {
++                if (groupList.any { it.id == group.id }) return@post
                  groupList.add(group)
 +                updateGroupHint()
  
                  if (groupList.any { !it.ungrouped }) tabLayout.post {
                      tabLayout.visibility = View.VISIBLE
-@@ -1007,6 +1032,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1002,20 +1020,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+         }
  
+         override suspend fun groupRemoved(groupId: Long) {
+-            val index = groupList.indexOfFirst { it.id == groupId }
+-            if (index == -1) return
+-
              tabLayout.post {
++                val index = groupList.indexOfFirst { it.id == groupId }
++                if (index < 0) return@post
                  groupList.removeAt(index)
 +                updateGroupHint()
                  notifyItemRemoved(index)
              }
          }
-@@ -1051,7 +1077,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+ 
+         override suspend fun groupUpdated(group: ProxyGroup) {
+-            val index = groupList.indexOfFirst { it.id == group.id }
+-            if (index == -1) return
+-
+             tabLayout.post {
++                val index = groupList.indexOfFirst { it.id == group.id }
++                if (index < 0) return@post
++                groupList[index] = group
+                 tabLayout.getTabAt(index)?.text = group.displayName()
+             }
+         }
+@@ -1023,7 +1041,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+         override suspend fun groupUpdated(groupId: Long) = Unit
+ 
+         override suspend fun onAdd(profile: ProxyEntity) {
+-            if (groupList.find { it.id == profile.groupId } == null) {
++            if (onMainDispatcher { groupList.none { it.id == profile.groupId } }) {
+                 DataStore.selectedGroup = profile.groupId
+                 reload()
+             }
+@@ -1034,7 +1052,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+         override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) = Unit
+ 
+         override suspend fun onRemoved(groupId: Long, profileId: Long) {
+-            val group = groupList.find { it.id == groupId } ?: return
++            val group = onMainDispatcher { groupList.find { it.id == groupId } } ?: return
+             if (group.ungrouped && SagerDatabase.proxyDao.countByGroup(groupId) == 0L) {
+                 reload()
+             }
+@@ -1051,7 +1069,7 @@ class ConfigurationFragment @JvmOverloads constructor(
              container: ViewGroup?,
              savedInstanceState: Bundle?,
          ): View {
@@ -2066,7 +2164,7 @@ index 8fc502e..1f3ec70 100644
          }
  
          lateinit var undoManager: UndoSnackbarManager<ProxyEntity>
-@@ -1070,7 +1096,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1070,7 +1088,7 @@ class ConfigurationFragment @JvmOverloads constructor(
  
              savedInstanceState?.getParcelable<ProxyGroup>("proxyGroup")?.also {
                  proxyGroup = it
@@ -2075,7 +2173,7 @@ index 8fc502e..1f3ec70 100644
              }
          }
  
-@@ -1081,6 +1107,40 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1081,6 +1099,40 @@ class ConfigurationFragment @JvmOverloads constructor(
  
          lateinit var layoutManager: LinearLayoutManager
          lateinit var configurationListView: RecyclerView
@@ -2116,7 +2214,7 @@ index 8fc502e..1f3ec70 100644
  
          val select by lazy {
              try {
-@@ -1111,7 +1171,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1111,7 +1163,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                  onViewCreated(requireView(), null)
              }
              checkOrderMenu()
@@ -2127,7 +2225,7 @@ index 8fc502e..1f3ec70 100644
          }
  
          fun checkOrderMenu() {
-@@ -1136,8 +1198,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1136,8 +1190,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
              }
  
@@ -2149,7 +2247,7 @@ index 8fc502e..1f3ec70 100644
                  runOnDefaultDispatcher {
                      proxyGroup.order = order
                      GroupManager.updateGroup(proxyGroup)
-@@ -1171,7 +1245,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1171,7 +1237,9 @@ class ConfigurationFragment @JvmOverloads constructor(
              ProfileManager.addListener(adapter!!)
              GroupManager.addListener(adapter!!)
              configurationListView.adapter = adapter
@@ -2160,7 +2258,7 @@ index 8fc502e..1f3ec70 100644
  
              if (!select) {
  
-@@ -1190,7 +1266,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1190,7 +1258,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                      override fun getDragDirs(
                          recyclerView: RecyclerView,
                          viewHolder: RecyclerView.ViewHolder,
@@ -2169,7 +2267,20 @@ index 8fc502e..1f3ec70 100644
  
                      override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                      }
-@@ -1219,15 +1295,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1199,10 +1267,9 @@ class ConfigurationFragment @JvmOverloads constructor(
+                         recyclerView: RecyclerView,
+                         viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
+                     ): Boolean {
+-                        adapter?.move(
++                        return adapter?.move(
+                             viewHolder.bindingAdapterPosition, target.bindingAdapterPosition
+-                        )
+-                        return true
++                        ) == true
+                     }
+ 
+                     override fun clearView(
+@@ -1219,15 +1286,7 @@ class ConfigurationFragment @JvmOverloads constructor(
          }
  
          override fun onDestroy() {
@@ -2185,7 +2296,7 @@ index 8fc502e..1f3ec70 100644
          }
  
          inner class ConfigurationAdapter : RecyclerView.Adapter<ConfigurationHolder>(),
-@@ -1240,7 +1308,8 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1240,7 +1299,8 @@ class ConfigurationFragment @JvmOverloads constructor(
              }
  
              var configurationIdList: MutableList<Long> = mutableListOf()
@@ -2195,10 +2306,14 @@ index 8fc502e..1f3ec70 100644
  
              private fun getItem(profileId: Long): ProxyEntity {
                  var profile = configurationList[profileId]
-@@ -1282,22 +1351,41 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1280,50 +1340,64 @@ class ConfigurationFragment @JvmOverloads constructor(
+                 return configurationIdList.size
+             }
  
-             private val updated = HashSet<ProxyEntity>()
- 
+-            private val updated = HashSet<ProxyEntity>()
+-
++            private val updated = linkedMapOf<Long, Long>()
++
 +            var filtering = false
 +                private set
 +
@@ -2238,29 +2353,50 @@ index 8fc502e..1f3ec70 100644
 -                            it.value.displayAddress().lowercase().contains(lower)
 -                }.keys)
 -                notifyDataSetChanged()
+-            }
+-
+-            fun move(from: Int, to: Int) {
+-                val first = getItemAt(from)
+-                var previousOrder = first.userOrder
+-                val (step, range) = if (from < to) Pair(1, from until to) else Pair(
+-                    -1, to + 1 downTo from
+-                )
+-                for (i in range) {
+-                    val next = getItemAt(i + step)
+-                    val order = next.userOrder
+-                    next.userOrder = previousOrder
+-                    previousOrder = order
+-                    configurationIdList[i] = next.id
+-                    updated.add(next)
+-                }
+-                first.userOrder = previousOrder
+-                configurationIdList[to] = first.id
+-                updated.add(first)
 +                val next = name.trim()
 +                if (query==next) return
 +                query = next
 +                load(true)
-             }
- 
-             fun move(from: Int, to: Int) {
++            }
++
++            fun move(from: Int, to: Int): Boolean {
++                if (filtering || pending?.isActive == true) return false
++                if (!configurationIdList.moveRow(from, to, { configurationList.getValue(it).userOrder }) { id, slot ->
++                        configurationList.getValue(id).userOrder = slot
++                        updated[id] = slot
++                    }) return false
 +                invalidateSearch()
-                 val first = getItemAt(from)
-                 var previousOrder = first.userOrder
-                 val (step, range) = if (from < to) Pair(1, from until to) else Pair(
-@@ -1317,13 +1405,18 @@ class ConfigurationFragment @JvmOverloads constructor(
                  notifyItemMoved(from, to)
++                return true
              }
  
 -            fun commitMove() = runOnDefaultDispatcher {
 -                updated.forEach { SagerDatabase.proxyDao.updateProxy(it) }
 +            fun commitMove() {
 +                if (updated.isEmpty()) return
-+                val positions = updated.map { it.id to it.userOrder }
++                val positions = updated.toMap()
                  updated.clear()
-+                runOnDefaultDispatcher {
-+                    positions.forEach { (id,position) -> SagerDatabase.proxyDao.updatePosition(id,position) }
++                persistRows {
++                    positions.forEach { (id, slot) -> SagerDatabase.proxyDao.updatePosition(id, slot) }
 +                }
              }
  
@@ -2271,15 +2407,22 @@ index 8fc502e..1f3ec70 100644
                  configurationIdList.removeAt(pos)
                  notifyItemRemoved(pos)
              }
-@@ -1331,6 +1424,7 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1331,9 +1405,12 @@ class ConfigurationFragment @JvmOverloads constructor(
              override fun undo(actions: List<Pair<Int, ProxyEntity>>) {
                  for ((index, item) in actions) {
                      configurationListView.post {
 +                        invalidateSearch()
                          configurationList[item.id] = item
-                         configurationIdList.add(index, item.id)
-                         notifyItemInserted(index)
-@@ -1354,65 +1448,46 @@ class ConfigurationFragment @JvmOverloads constructor(
+-                        configurationIdList.add(index, item.id)
+-                        notifyItemInserted(index)
++                        if (item.id in configurationIdList) return@post
++                        val pos = index.coerceIn(0, configurationIdList.size)
++                        configurationIdList.add(pos, item.id)
++                        notifyItemInserted(pos)
+                     }
+                 }
+             }
+@@ -1354,65 +1431,46 @@ class ConfigurationFragment @JvmOverloads constructor(
                      if (::undoManager.isInitialized) {
                          undoManager.flush()
                      }
@@ -2367,7 +2510,12 @@ index 8fc502e..1f3ec70 100644
                  }
              }
  
-@@ -1431,45 +1506,109 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1427,49 +1485,113 @@ class ConfigurationFragment @JvmOverloads constructor(
+ 
+             override suspend fun groupUpdated(groupId: Long) {
+                 if (groupId != proxyGroup.id) return
+-                proxyGroup = SagerDatabase.groupDao.getById(groupId)!!
++                proxyGroup = SagerDatabase.groupDao.getById(groupId) ?: return
                  reloadProfiles()
              }
  
@@ -2424,7 +2572,7 @@ index 8fc502e..1f3ec70 100644
 +                                ids to submitMatches(ids,oldIds)
 +                            }
 +                            if (oldIds!=configurationIdList || cached !== catalog) { reloadProfiles(); return@launch }
-+                            filtering=text.isNotEmpty() || (!select && Library.order(ctx,group)!="default") || pinned.any { it in configurationList }
++                            filtering=order != GroupOrder.ORIGIN || text.isNotEmpty() || (!select && Library.order(ctx,group)!="default") || pinned.any { it in configurationList }
 +                            configurationIdList=next.toMutableList()
 +                            diff.dispatchUpdatesTo(this@ConfigurationAdapter)
 +                            if (next.isNotEmpty()) configurationListView.scrollToPosition(0)
@@ -2466,7 +2614,7 @@ index 8fc502e..1f3ec70 100644
 +                            Triple(byId,next,changes)
 +                        }
 +                        if (oldIds!=configurationIdList) { reloadProfiles(); return@launch }
-+                        filtering=text.isNotEmpty() || mode!="default" || pins.any { it in items }
++                        filtering=order != GroupOrder.ORIGIN || text.isNotEmpty() || mode!="default" || pins.any { it in items }
 +                        pinned=pins
 +                        favorites=stars
 +                        configurationList=items
@@ -2510,7 +2658,7 @@ index 8fc502e..1f3ec70 100644
          }
  
          val profileAccess = Mutex()
-@@ -1493,6 +1632,20 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1493,6 +1615,20 @@ class ConfigurationFragment @JvmOverloads constructor(
              val shareButton: ImageView = view.findViewById(R.id.shareIcon)
              val removeButton: ImageView = view.findViewById(R.id.remove)
  
@@ -2531,7 +2679,7 @@ index 8fc502e..1f3ec70 100644
              fun bind(proxyEntity: ProxyEntity, trafficData: TrafficData? = null) {
                  val pf = parentFragment as? ConfigurationFragment ?: return
  
-@@ -1512,12 +1665,16 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1512,12 +1648,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                                  lastSelected = DataStore.selectedProxy
                                  DataStore.selectedProxy = proxyEntity.id
                                  onMainDispatcher {
@@ -2549,7 +2697,7 @@ index 8fc502e..1f3ec70 100644
                                  if (DataStore.serviceState.canStop && reloadAccess.tryLock()) {
                                      SagerNet.reloadService()
                                      reloadAccess.unlock()
-@@ -1535,8 +1692,12 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1535,8 +1675,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
  
                  profileName.text = proxyEntity.displayName()
@@ -2564,7 +2712,7 @@ index 8fc502e..1f3ec70 100644
  
                  var rx = proxyEntity.rx
                  var tx = proxyEntity.tx
-@@ -1557,15 +1718,13 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1557,15 +1701,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                  }
  
                  var address = proxyEntity.displayAddress()
@@ -2581,7 +2729,7 @@ index 8fc502e..1f3ec70 100644
                  (trafficText.parent as View).isGone =
                      (!showTraffic || proxyEntity.status <= 0) && address.isBlank()
  
-@@ -1573,15 +1732,15 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1573,15 +1715,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                      if (showTraffic) {
                          profileStatus.text = trafficText.text
                          profileStatus.setTextColor(requireContext().getColorAttr(android.R.attr.textColorSecondary))
@@ -2600,7 +2748,7 @@ index 8fc502e..1f3ec70 100644
                      if (proxyEntity.status == 2) {
                          profileStatus.text = proxyEntity.error
                      }
-@@ -1592,11 +1751,17 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1592,11 +1734,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                      val msg = Protocols.genFriendlyMsg(err)
                      profileStatus.text = if (msg != err) msg else getString(R.string.unavailable)
                      profileStatus.setOnClickListener {
@@ -2619,7 +2767,7 @@ index 8fc502e..1f3ec70 100644
  
                  editButton.setOnClickListener {
                      it.context.startActivity(
-@@ -1609,34 +1774,44 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1609,34 +1757,44 @@ class ConfigurationFragment @JvmOverloads constructor(
                  removeButton.setOnClickListener {
                      adapter?.let {
                          val index = it.configurationIdList.indexOf(proxyEntity.id)
@@ -2686,7 +2834,7 @@ index 8fc502e..1f3ec70 100644
                          when {
                              !proxyEntity.haveStandardLink() -> {
                                  popup.menu.findItem(R.id.action_group_qr).subMenu?.removeItem(R.id.action_standard_qr)
-@@ -1651,28 +1826,19 @@ class ConfigurationFragment @JvmOverloads constructor(
+@@ -1651,28 +1809,19 @@ class ConfigurationFragment @JvmOverloads constructor(
                              }
                          }
  
@@ -2863,10 +3011,18 @@ index 0000000..3eeeb45
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
-index 8a6160d..27370cc 100644
+index 8a6160d..af69fff 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/GroupFragment.kt
-@@ -49,6 +49,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -26,7 +26,6 @@ import io.nekohasekai.sagernet.ktx.*
+ import io.nekohasekai.sagernet.widget.ListListener
+ import io.nekohasekai.sagernet.widget.QRCodeDialog
+ import io.nekohasekai.sagernet.widget.UndoSnackbarManager
+-import kotlinx.coroutines.delay
+ import moe.matsuri.nb4a.utils.Util
+ import moe.matsuri.nb4a.utils.toBytesString
+ import java.lang.NumberFormatException
+@@ -49,6 +48,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          toolbar.setTitle(R.string.menu_group)
          toolbar.inflateMenu(R.menu.add_group_menu)
          toolbar.setOnMenuItemClickListener(this)
@@ -2876,7 +3032,174 @@ index 8a6160d..27370cc 100644
          view.findViewById<View>(R.id.flow_create).setOnClickListener { toolbar.menu.findItem(R.id.action_new_group)?.let { onMenuItemClick(it) } }
          view.findViewById<View>(R.id.flow_update).setOnClickListener { toolbar.menu.findItem(R.id.action_update_all)?.let { onMenuItemClick(it) } }
  
-@@ -383,11 +386,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -86,6 +88,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                 val index = viewHolder.bindingAdapterPosition
++                if (index !in 0 until groupAdapter.itemCount) return
+                 groupAdapter.remove(index)
+                 undoManager.remove(index to (viewHolder as GroupHolder).proxyGroup)
+             }
+@@ -94,8 +97,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+                 recyclerView: RecyclerView,
+                 viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
+             ): Boolean {
+-                groupAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
+-                return true
++                return groupAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
+             }
+ 
+             override fun clearView(
+@@ -168,10 +170,13 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+         suspend fun reload() {
+             val groups = SagerDatabase.groupDao.allGroups().toMutableList()
+-            if (groups.size > 1 && SagerDatabase.proxyDao.countByGroup(groups.find { it.ungrouped }!!.id) == 0L) groups.removeAll { it.ungrouped }
+-            groupList.clear()
+-            groupList.addAll(groups)
++            val default = groups.find { it.ungrouped }
++            if (groups.size > 1 && default != null && SagerDatabase.proxyDao.countByGroup(default.id) == 0L) {
++                groups.remove(default)
++            }
+             groupListView.post {
++                groupList.clear()
++                groupList.addAll(groups)
+                 notifyDataSetChanged()
+             }
+         }
+@@ -200,31 +205,24 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+             return groupList[position].id
+         }
+ 
+-        private val updated = HashSet<ProxyGroup>()
+-
+-        fun move(from: Int, to: Int) {
+-            val first = groupList[from]
+-            var previousOrder = first.userOrder
+-            val (step, range) = if (from < to) Pair(1, from until to) else Pair(
+-                -1, to + 1 downTo from
+-            )
+-            for (i in range) {
+-                val next = groupList[i + step]
+-                val order = next.userOrder
+-                next.userOrder = previousOrder
+-                previousOrder = order
+-                groupList[i] = next
+-                updated.add(next)
+-            }
+-            first.userOrder = previousOrder
+-            groupList[to] = first
+-            updated.add(first)
++        private val updated = linkedMapOf<Long, Long>()
++
++        fun move(from: Int, to: Int): Boolean {
++            if (!groupList.moveRow(from, to, { it.userOrder }) { row, slot ->
++                    row.userOrder = slot
++                    updated[row.id] = slot
++                }) return false
+             notifyItemMoved(from, to)
++            return true
+         }
+ 
+-        fun commitMove() = runOnDefaultDispatcher {
+-            updated.forEach { SagerDatabase.groupDao.updateGroup(it) }
++        fun commitMove() {
++            if (updated.isEmpty()) return
++            val positions = updated.toMap()
+             updated.clear()
++            persistRows {
++                positions.forEach { (id, slot) -> SagerDatabase.groupDao.updatePosition(id, slot) }
++            }
+         }
+ 
+         fun remove(index: Int) {
+@@ -234,8 +232,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+ 
+         override fun undo(actions: List<Pair<Int, ProxyGroup>>) {
+             for ((index, item) in actions) {
+-                groupList.add(index, item)
+-                notifyItemInserted(index)
++                if (groupList.any { it.id == item.id }) continue
++                val pos = index.coerceIn(0, groupList.size)
++                groupList.add(pos, item)
++                notifyItemInserted(pos)
+             }
+         }
+ 
+@@ -248,57 +248,39 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+         }
+ 
+         override suspend fun groupAdd(group: ProxyGroup) {
+-            groupList.add(group)
+-            delay(300L)
+-
+             onMainDispatcher {
+                 undoManager.flush()
+-                notifyItemInserted(groupList.size - 1)
+-
+-                if (group.type == GroupType.SUBSCRIPTION) {
+-                    GroupUpdater.startUpdate(group, true)
++                if (groupList.none { it.id == group.id }) {
++                    groupList.add(group)
++                    notifyItemInserted(groupList.lastIndex)
+                 }
++                if (group.type == GroupType.SUBSCRIPTION) GroupUpdater.startUpdate(group, true)
+             }
+         }
+ 
+         override suspend fun groupRemoved(groupId: Long) {
+-            val index = groupList.indexOfFirst { it.id == groupId }
+-            if (index == -1) return
+-            onMainDispatcher {
+-                undoManager.flush()
+-                if (SagerDatabase.groupDao.allGroups().size <= 2) {
+-                    runOnDefaultDispatcher {
+-                        reload()
+-                    }
+-                } else {
+-                    groupList.removeAt(index)
+-                    notifyItemRemoved(index)
+-                }
+-            }
++            // Re-evaluate whether to show the default group away from the UI thread.
++            onMainDispatcher { undoManager.flush() }
++            onIoDispatcher { reload() }
+         }
+ 
+         override suspend fun groupUpdated(group: ProxyGroup) {
+-            val index = groupList.indexOfFirst { it.id == group.id }
+-            if (index == -1) {
+-                reload()
+-                return
+-            }
+-            groupList[index] = group
+             onMainDispatcher {
++                val index = groupList.indexOfFirst { it.id == group.id }
++                if (index < 0) {
++                    onIoDispatcher { reload() }
++                    return@onMainDispatcher
++                }
+                 undoManager.flush()
+-
++                groupList[index] = group
+                 notifyItemChanged(index)
+             }
+         }
+ 
+         override suspend fun groupUpdated(groupId: Long) {
+-            val index = groupList.indexOfFirst { it.id == groupId }
+-            if (index == -1) {
+-                reload()
+-                return
+-            }
+             onMainDispatcher {
+-                notifyItemChanged(index)
++                val index = groupList.indexOfFirst { it.id == groupId }
++                if (index < 0) onIoDispatcher { reload() } else notifyItemChanged(index)
+             }
+         }
+ 
+@@ -383,11 +365,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          fun bind(group: ProxyGroup) {
              proxyGroup = group
  
@@ -2893,7 +3216,7 @@ index 8a6160d..27370cc 100644
  
              editButton.setOnClickListener {
                  startActivity(Intent(it.context, GroupSettingsActivity::class.java).apply {
-@@ -408,6 +414,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -408,6 +393,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                  if (proxyGroup.type != GroupType.SUBSCRIPTION) {
                      popup.menu.removeItem(R.id.action_share_subscription)
                  }
@@ -2909,7 +3232,7 @@ index 8a6160d..27370cc 100644
                  popup.setOnMenuItemClickListener(this)
                  popup.show()
              }
-@@ -437,7 +452,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -437,7 +431,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                  }
  
                  subscriptionUpdateProgress.isVisible = false
@@ -2918,7 +3241,7 @@ index 8a6160d..27370cc 100644
                  editButton.isGone = proxyGroup.ungrouped
              }
  
-@@ -490,7 +505,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -490,7 +484,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                              getString(R.string.subscription_used, used.toBytesString())
                          }
                      }
@@ -2930,7 +3253,7 @@ index 8a6160d..27370cc 100644
                          text += "\n"
                          text += getString(
                              R.string.subscription_expire,
-@@ -546,4 +564,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
+@@ -546,4 +543,4 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
          }
      }
  
@@ -2938,10 +3261,10 @@ index 8a6160d..27370cc 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-index 6e3a39e..77d0097 100644
+index 6e3a39e..6f90c80 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/IndexedPreferences.kt
-@@ -1,78 +1,255 @@
+@@ -1,89 +1,352 @@
  package io.nekohasekai.sagernet.ui
  
  import android.annotation.SuppressLint
@@ -3070,7 +3393,7 @@ index 6e3a39e..77d0097 100644
 -            setOnClickListener { action() }
 -            chips.addView(this, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(6) })
 +            addView(matches)
-+        }
+         }
 +        shelf.addView(results, -1, -2)
 +        column.addView(shelf, -1, -2)
 +        column.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -3087,7 +3410,7 @@ index 6e3a39e..77d0097 100644
 +            advanced.forEach { it.initialExpandedChildrenCount = if(value) 2 else Int.MAX_VALUE }
 +            // Request a fresh adapter projection without changing any field visibility or persisted values.
 +            advanced.firstOrNull()?.let { val order = it.order; it.order=order-1; it.order=order }
-         }
++        }
 +        if (!expanded) advanced.forEach { it.initialExpandedChildrenCount=2 }
          fun rows(): List<Preference> {
              val adapter = list.adapter as? PreferenceGroupAdapter ?: return emptyList()
@@ -3158,7 +3481,9 @@ index 6e3a39e..77d0097 100644
 +            val show = !searching && groups.size > 1 && resources.configuration.screenHeightDp >= 560
 +            navigator.visibility = if (show) View.VISIBLE else View.GONE
 +            if (!show) return
-+            if (anchors != groups) {
++            if (anchors != groups || groups.indices.any { i ->
++                    (sections.getChildAt(i) as? TextView)?.text != groups[i].value.title
++                }) {
 +                anchors = groups
 +                sections.removeAllViews()
 +                for ((_, group) in anchors) {
@@ -3235,14 +3560,26 @@ index 6e3a39e..77d0097 100644
 +        query.addTextChangedListener {
 +            if (!it.isNullOrBlank() && !expanded) collapse(false)
 +            update()
++        }
++        val updateRows = Runnable {
++            if (view === column) update()
          }
 -        shelf.addView(query, LinearLayout.LayoutParams(0, dp(48), 0.42f))
 -        shelf.addView(scroll, LinearLayout.LayoutParams(0, dp(48), 0.58f))
 -        query.addTextChangedListener { update() }
          val observer = object : RecyclerView.AdapterDataObserver() {
-             override fun onChanged() = update()
-             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = update()
-@@ -80,10 +257,84 @@ abstract class IndexedPreferences : PreferenceFragmentCompat() {
+-            override fun onChanged() = update()
+-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = update()
+-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = update()
++            private fun refresh() {
++                list.removeCallbacks(updateRows)
++                list.postOnAnimation(updateRows)
++            }
++            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = refresh()
++            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = refresh()
++            override fun onChanged() = refresh()
++            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = refresh()
++            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = refresh()
          }
          list.post {
              if (view === column) {
@@ -3250,6 +3587,7 @@ index 6e3a39e..77d0097 100644
 +                val adapter = list.adapter
 +                adapter?.registerAdapterDataObserver(observer)
 +                releaseIndex = {
++                    list.removeCallbacks(updateRows)
 +                    adapter?.unregisterAdapterDataObserver(observer)
 +                    list.removeOnScrollListener(followScroll)
 +                }
@@ -3329,7 +3667,7 @@ index 6e3a39e..77d0097 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..ab15d45 100644
+index 5a2a20d..6a40516 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -9,16 +9,16 @@ import android.text.format.Formatter
@@ -3532,7 +3870,7 @@ index 5a2a20d..ab15d45 100644
      private lateinit var status:TextView
      private lateinit var profile:TextView
      private lateinit var down:TextView
-@@ -120,86 +187,218 @@ class LiquidHome : ToolbarFragment() {
+@@ -120,86 +187,221 @@ class LiquidHome : ToolbarFragment() {
      private lateinit var ping:TextView
      private lateinit var nodes:LinearLayout
      private lateinit var sort:TextView
@@ -3548,6 +3886,7 @@ index 5a2a20d..ab15d45 100644
      private var test:Job?=null
 +    private lateinit var detail:TextView
 +    private var unchanged:List<Any?>?=null
++    private var emptyLibrary=false
      private var loading=true
      private var switching=false
 +    private val compactHeight: Boolean
@@ -3673,7 +4012,9 @@ index 5a2a20d..ab15d45 100644
 +            asButton()
 +            action {
 +                if (!DataStore.serviceState.canStop && selected == null) {
-+                    if (!loading) manage()
++                    if (!loading) {
++                        if (emptyLibrary) bar.menu.performIdentifierAction(R.id.action_add, 0) else manage()
++                    }
 +                } else if (host.binding.fab.isEnabled) host.binding.fab.performClick()
 +            }
 +        }
@@ -3806,7 +4147,7 @@ index 5a2a20d..ab15d45 100644
          return root
      }
  
-@@ -209,22 +408,100 @@ class LiquidHome : ToolbarFragment() {
+@@ -209,22 +411,103 @@ class LiquidHome : ToolbarFragment() {
          toolbar.navigationContentDescription=getString(R.string.liquid_more)
          renderState(DataStore.serviceState)
      }
@@ -3849,6 +4190,7 @@ index 5a2a20d..ab15d45 100644
 +    }
 +    override fun onPause() {
 +        load?.cancel()
++        test?.cancel()
 +        index=null
 +        super.onPause()
 +    }
@@ -3901,11 +4243,13 @@ index 5a2a20d..ab15d45 100644
 +                    (listOfNotNull(active?.takeIf { it.groupId == group }) + ids.mapNotNull { priority[it] } +
 +                        dao.preview(group,5)).distinctBy { it.id }.take(5)
 +                }
-+                active to items
++                Triple(active, items, active == null && items.isEmpty() && !dao.hasProfiles())
              }
 +            index=built
              loading=false
 -            if(selected?.id!=snapshot.first?.id){test?.cancel();ping.text="—"}
++            emptyLibrary = snapshot.third
++            if (selected?.id != snapshot.first?.id) test?.cancel()
              selected=snapshot.first
 +            renderState(DataStore.serviceState)
              rows=snapshot.second
@@ -3914,7 +4258,7 @@ index 5a2a20d..ab15d45 100644
              ping.text=latency(selected)
              drawNodes()
          }
-@@ -232,38 +509,97 @@ class LiquidHome : ToolbarFragment() {
+@@ -232,38 +515,97 @@ class LiquidHome : ToolbarFragment() {
      private fun latency(n:ProxyEntity?)=n?.ping?.takeIf{it>0}?.let{"$it ms"} ?: "—"
      private fun drawNodes(){
          val ctx=requireContext()
@@ -4029,7 +4373,7 @@ index 5a2a20d..ab15d45 100644
          viewLifecycleOwner.lifecycleScope.launch {
              try{
                  withContext(Dispatchers.IO){
-@@ -271,7 +607,9 @@ class LiquidHome : ToolbarFragment() {
+@@ -271,7 +613,9 @@ class LiquidHome : ToolbarFragment() {
                      val old=DataStore.selectedProxy
                      if(old==n.id)return@withContext
                      DataStore.selectedProxy=n.id
@@ -4039,9 +4383,17 @@ index 5a2a20d..ab15d45 100644
                      if(DataStore.serviceState.canStop)SagerNet.reloadService()
                  }
                  refresh()
-@@ -288,13 +626,28 @@ class LiquidHome : ToolbarFragment() {
+@@ -282,19 +626,36 @@ class LiquidHome : ToolbarFragment() {
+     private fun checkPing(){
+         if(!DataStore.serviceState.connected || test?.isActive==true)return
+         val owner=host
++        val target=selected?.id ?: return
+         test=viewLifecycleOwner.lifecycleScope.launch {
+             ping.setText(R.string.liquid_checking)
+             try {
                  val ms=withContext(Dispatchers.IO){owner.urlTest()}
-                 ping.text="$ms ms"
+-                ping.text="$ms ms"
++                if (target == DataStore.selectedProxy && DataStore.serviceState.connected) ping.text="$ms ms"
              }catch(e:CancellationException){throw e}
 -            catch(e:Exception){ping.setText(R.string.liquid_failed)}
 +            catch(e:Exception){ping.setText(R.string.liquid_failed); if(isResumed) requireContext().explain(e.message.orEmpty())}
@@ -4061,6 +4413,7 @@ index 5a2a20d..ab15d45 100644
 +        caption.setText(when {
 +            loading && !s.canStop -> R.string.obs_loading
 +            s.canStop -> R.string.liquid_stop
++            emptyLibrary -> R.string.v2_import_nodes
 +            selected == null -> R.string.obs_choose
 +            else -> R.string.liquid_connect
 +        })
@@ -4071,7 +4424,7 @@ index 5a2a20d..ab15d45 100644
          status.setText(when(s){
              BaseService.State.Connected->R.string.liquid_online
              BaseService.State.Connecting->R.string.connecting
-@@ -306,7 +659,98 @@ class LiquidHome : ToolbarFragment() {
+@@ -306,7 +667,98 @@ class LiquidHome : ToolbarFragment() {
      fun rates(tx:Long,rx:Long){
          if(view==null || !DataStore.serviceState.connected)return
          val ctx=requireContext()
@@ -4754,20 +5107,27 @@ index 0000000..edcb925
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ReleaseVersion.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ReleaseVersion.kt
 new file mode 100644
-index 0000000..7ad3ff6
+index 0000000..7782796
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/ReleaseVersion.kt
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,28 @@
 +package io.nekohasekai.sagernet.ui
 +
 +/** Compare numeric Obsidian tags, with stable builds after all previews of the same version. */
 +internal object ReleaseVersion {
-+    private val version = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-(?:obsidian|rc|beta|alpha)\.(\d+))?""")
++    private val version = Regex("""v?(\d+)\.(\d+)\.(\d+)(?:-(obsidian|rc|beta|alpha)\.(\d+))?""")
 +    private fun parse(value: String): List<Int>? {
 +        val groups = version.matchEntire(value.trim())?.groupValues ?: return null
 +        val core = (1..3).map { groups[it].toIntOrNull() ?: return null }
-+        val build = if (groups[4].isEmpty()) Int.MAX_VALUE else groups[4].toIntOrNull() ?: return null
-+        return core + build
++        val stage = when (groups[4]) {
++            "obsidian" -> 0
++            "alpha" -> 1
++            "beta" -> 2
++            "rc" -> 3
++            else -> 4
++        }
++        val build = if (stage == 4) 0 else groups[5].toIntOrNull() ?: return null
++        return core + stage + build
 +    }
 +
 +    fun newer(tag: String, current: String): Boolean {
@@ -4780,7 +5140,7 @@ index 0000000..7ad3ff6
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
-index fe3d507..f72b387 100644
+index fe3d507..19f18e6 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RouteFragment.kt
 @@ -34,9 +34,12 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
@@ -4825,32 +5185,85 @@ index fe3d507..f72b387 100644
          undoManager = UndoSnackbarManager(activity, ruleAdapter)
  
          ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, ItemTouchHelper.START) {
+@@ -69,6 +93,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+ 
+             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                 val index = viewHolder.bindingAdapterPosition
++                if (index !in 1 until ruleAdapter.itemCount) return
+                 ruleAdapter.remove(index)
+                 undoManager.remove(index to (viewHolder as RuleAdapter.RuleHolder).rule)
+             }
+@@ -81,7 +106,6 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+                     false
+                 } else {
+                     ruleAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
+-                    true
+                 }
+             }
+ 
 @@ -166,9 +190,16 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                  holder.bind()
              } else if (holder is RuleHolder) {
                  holder.bind(ruleList[position - 1])
-+                holder.priority.text = position.toString().padStart(2, '0')
++                holder.setPriority(position)
              }
          }
  
 +        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
 +            if (holder is RuleHolder && payloads.isNotEmpty() && payloads.all { it == "position" }) {
-+                holder.priority.text = position.toString().padStart(2, '0')
++                holder.setPriority(position)
 +            } else onBindViewHolder(holder, position)
 +        }
 +
          override fun getItemCount(): Int {
              return ruleList.size + 1
          }
-@@ -195,6 +226,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
-             ruleList[to - 1] = first
-             updated.add(first)
-             notifyItemMoved(from, to)
-+            notifyItemRangeChanged(minOf(from,to), kotlin.math.abs(from-to)+1, "position")
+@@ -178,42 +209,40 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+             return ruleList[position - 1].id
          }
  
-         fun commitMove() = runOnDefaultDispatcher {
-@@ -208,12 +240,14 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+-        private val updated = HashSet<RuleEntity>()
+-        fun move(from: Int, to: Int) {
+-            val first = ruleList[from - 1]
+-            var previousOrder = first.userOrder
+-            val (step, range) = if (from < to) Pair(1, from - 1 until to - 1) else Pair(-1, to downTo from - 1)
+-            for (i in range) {
+-                val next = ruleList[i + step]
+-                val order = next.userOrder
+-                next.userOrder = previousOrder
+-                previousOrder = order
+-                ruleList[i] = next
+-                updated.add(next)
+-            }
+-            first.userOrder = previousOrder
+-            ruleList[to - 1] = first
+-            updated.add(first)
++        private val updated = linkedMapOf<Long, Long>()
++        fun move(from: Int, to: Int): Boolean {
++            if (!ruleList.moveRow(from - 1, to - 1, { it.userOrder }) { row, slot ->
++                    row.userOrder = slot
++                    updated[row.id] = slot
++                }) return false
+             notifyItemMoved(from, to)
++            notifyItemRangeChanged(minOf(from, to), kotlin.math.abs(from - to) + 1, "position")
++            return true
+         }
+ 
+-        fun commitMove() = runOnDefaultDispatcher {
+-            if (updated.isNotEmpty()) {
+-                SagerDatabase.rulesDao.updateRules(updated.toList())
+-                updated.clear()
+-                needReload()
++        fun commitMove() {
++            if (updated.isEmpty()) return
++            val positions = updated.toMap()
++            updated.clear()
++            persistRows {
++                positions.forEach { (id, slot) -> SagerDatabase.rulesDao.updatePosition(id, slot) }
++                ruleListView.post { if (isAdded && view != null) needReload() }
+             }
+         }
+ 
          fun remove(index: Int) {
              ruleList.removeAt(index - 1)
              notifyItemRemoved(index)
@@ -4859,26 +5272,67 @@ index fe3d507..f72b387 100644
  
          override fun undo(actions: List<Pair<Int, RuleEntity>>) {
              for ((index, item) in actions) {
-                 ruleList.add(index - 1, item)
-                 notifyItemInserted(index)
-+                notifyItemRangeChanged(index,itemCount-index,"position")
+-                ruleList.add(index - 1, item)
+-                notifyItemInserted(index)
++                if (ruleList.any { it.id == item.id }) continue
++                val pos = index.coerceIn(1, itemCount)
++                ruleList.add(pos - 1, item)
++                notifyItemInserted(pos)
++                notifyItemRangeChanged(pos, itemCount - pos, "position")
              }
          }
  
-@@ -251,6 +285,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
-             } else ruleListView.post {
-                 ruleList.removeAt(index)
-                 ruleAdapter.notifyItemRemoved(index + 1)
-+                ruleAdapter.notifyItemRangeChanged(index + 1,ruleList.size-index,"position")
+@@ -226,6 +255,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+ 
+         override suspend fun onAdd(rule: RuleEntity) {
+             ruleListView.post {
++                if (ruleList.any { it.id == rule.id }) return@post
+                 ruleList.add(rule)
+                 ruleAdapter.notifyItemInserted(ruleList.size)
                  needReload()
+@@ -233,9 +263,9 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+         }
+ 
+         override suspend fun onUpdated(rule: RuleEntity) {
+-            val index = ruleList.indexOfFirst { it.id == rule.id }
+-            if (index == -1) return
+             ruleListView.post {
++                val index = ruleList.indexOfFirst { it.id == rule.id }
++                if (index < 0) return@post
+                 ruleList[index] = rule
+                 ruleAdapter.notifyItemChanged(index + 1)
+                 needReload()
+@@ -243,15 +273,10 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+         }
+ 
+         override suspend fun onRemoved(ruleId: Long) {
+-            val index = ruleList.indexOfFirst { it.id == ruleId }
+-            if (index == -1) {
+-                onMainDispatcher {
+-                    needReload()
+-                }
+-            } else ruleListView.post {
+-                ruleList.removeAt(index)
+-                ruleAdapter.notifyItemRemoved(index + 1)
+-                needReload()
++            ruleListView.post {
++                val index = ruleList.indexOfFirst { it.id == ruleId }
++                if (index >= 0) remove(index + 1)
++                if (isAdded && view != null) needReload()
              }
          }
-@@ -280,15 +315,38 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+ 
+@@ -280,23 +305,50 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
              val editButton = binding.edit
              val shareLayout = binding.share
              val enableSwitch = binding.enable
 +            val actions = binding.rowActions
 +            val priority = binding.axisPriority
++
++            fun setPriority(position: Int) {
++                priority.text = position.toString().padStart(2, '0')
++                priority.contentDescription = getString(R.string.v2_priority, position)
++            }
  
              fun bind(ruleEntity: RuleEntity) {
                  rule = ruleEntity
@@ -4912,8 +5366,21 @@ index fe3d507..f72b387 100644
 +                enableSwitch.setOnCheckedChangeListener(null)
                  enableSwitch.isChecked = rule.enabled
                  enableSwitch.setOnCheckedChangeListener { _, isChecked ->
-                     runOnDefaultDispatcher {
-@@ -309,4 +367,4 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
+-                    runOnDefaultDispatcher {
+-                        rule.enabled = isChecked
+-                        SagerDatabase.rulesDao.updateRule(rule)
+-                        onMainDispatcher {
+-                            needReload()
+-                        }
++                    val id = ruleEntity.id
++                    ruleEntity.enabled = isChecked
++                    persistRows {
++                        SagerDatabase.rulesDao.setEnabled(id, isChecked)
++                        ruleListView.post { if (isAdded && view != null) needReload() }
+                     }
+                 }
+                 editButton.setOnClickListener {
+@@ -309,4 +361,4 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
  
      }
  
@@ -4922,10 +5389,10 @@ index fe3d507..f72b387 100644
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RowActions.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RowActions.kt
 new file mode 100644
-index 0000000..fe253b5
+index 0000000..18893ba
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RowActions.kt
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,71 @@
 +package io.nekohasekai.sagernet.ui
 +
 +import android.view.Menu
@@ -4990,6 +5457,41 @@ index 0000000..fe253b5
 +        this !is androidx.appcompat.widget.Toolbar && this !is android.webkit.WebView) {
 +        for (i in 0 until childCount) getChildAt(i).describeCommands()
 +    }
++}
++
++// Queue immutable id/slot snapshots in gesture order, without overwriting other edited fields.
++internal fun persistRows(write: () -> Unit) {
++    val db = io.nekohasekai.sagernet.database.SagerDatabase.instance
++    db.transactionExecutor.execute { db.runInTransaction(Runnable { write() }) }
++}
+diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/RowOrder.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/RowOrder.kt
+new file mode 100644
+index 0000000..5e5af30
+--- /dev/null
++++ b/app/src/main/java/io/nekohasekai/sagernet/ui/RowOrder.kt
+@@ -0,0 +1,23 @@
++package io.nekohasekai.sagernet.ui
++
++/** Rotate items through the original order slots, even when the DB has gaps. */
++internal inline fun <T> MutableList<T>.moveRow(
++    from: Int, to: Int, order: (T) -> Long, assign: (T, Long) -> Unit
++): Boolean {
++    if (from !in indices || to !in indices || from == to) return false
++    val first = this[from]
++    var slot = order(first)
++    val step = if (to > from) 1 else -1
++    var at = from
++    while (at != to) {
++        val next = this[at + step]
++        val nextSlot = order(next)
++        this[at] = next
++        assign(next, slot)
++        slot = nextSlot
++        at += step
++    }
++    this[to] = first
++    assign(first, slot)
++    return true
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/ScannerActivity.kt
 index 99f6f64..1a7aa10 100644
@@ -5784,10 +6286,10 @@ index 0000000..8568d43
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/UpdatePolicy.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdatePolicy.kt
 new file mode 100644
-index 0000000..979941a
+index 0000000..b68ec05
 --- /dev/null
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/UpdatePolicy.kt
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,89 @@
 +package io.nekohasekai.sagernet.ui
 +
 +import org.json.JSONArray
@@ -5829,6 +6331,7 @@ index 0000000..979941a
 +            val row = feed.getJSONObject(index)
 +            if (row.optBoolean("draft") || row.optBoolean("prerelease") != preview) continue
 +            val tag = row.optString("tag_name")
++            if (!preview && !tag.matches(Regex("v?[0-9]+[.][0-9]+[.][0-9]+"))) continue
 +            if (tag != "preview" && !tag.matches(Regex("v?[0-9][a-zA-Z0-9.-]*"))) continue
 +            val version = (if (tag == "preview") row.optString("name") else tag).removePrefix("v")
 +            if (!ReleaseVersion.newer(version, best?.version ?: "0.0.0")) continue
@@ -5915,7 +6418,7 @@ index 9925af4..2a097c0 100644
                  }
                  MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.set_panel_url)
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
-index ed079f3..00aa543 100644
+index ed079f3..c44d41f 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/profile/ChainSettingsActivity.kt
 @@ -27,7 +27,9 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
@@ -5937,7 +6440,118 @@ index ed079f3..00aa543 100644
          layoutManager = FixedLinearLayoutManager(configurationList)
          configurationList.layoutManager = layoutManager
          configurationAdapter = ProxiesAdapter()
-@@ -258,17 +261,33 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -121,28 +124,24 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+     inner class ProxiesAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+ 
+         suspend fun reload() {
+-            val idList = DataStore.serverProtocol.split(",")
+-                .mapNotNull { it.takeIf { it.isNotBlank() }?.toLong() }
+-            if (idList.isNotEmpty()) {
+-                val profiles = ProfileManager.getProfiles(idList).map { it.id to it }.toMap()
+-                for (id in idList) {
+-                    proxyList.add(profiles[id] ?: continue)
+-                }
+-            }
++            val idList = DataStore.serverProtocol.split(",").mapNotNull { it.toLongOrNull() }
++            val profiles = if (idList.isEmpty()) emptyMap() else ProfileManager.getProfiles(idList).associateBy { it.id }
+             onMainDispatcher {
++                proxyList.clear()
++                proxyList.addAll(idList.mapNotNull { profiles[it] })
+                 notifyDataSetChanged()
+             }
+         }
+ 
+         fun move(from: Int, to: Int) {
+-            val toMove = proxyList[to - 1]
+-            proxyList[to - 1] = proxyList[from - 1]
+-            proxyList[from - 1] = toMove
++            if (from !in 1..proxyList.size || to !in 1..proxyList.size || from == to) return
++            proxyList.add(to - 1, proxyList.removeAt(from - 1))
+             notifyItemMoved(from, to)
+             DataStore.dirty = true
+         }
+ 
+         fun remove(index: Int) {
++            if (index !in 1..proxyList.size) return
+             proxyList.removeAt(index - 1)
+             notifyItemRemoved(index)
+             DataStore.dirty = true
+@@ -178,29 +177,25 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+ 
+     }
+ 
+-    fun testProfileAllowed(profile: ProxyEntity): Boolean {
+-        if (profile.id == DataStore.editingId) return false
+-
+-        for (entity in proxyList) {
+-            if (testProfileContains(entity, profile)) return false
++    private fun testProfileAllowed(profile: ProxyEntity): Boolean {
++        val target = DataStore.editingId
++        if (profile.id == target) return false
++        // Inspect the candidate chain, including indirect references to the item being edited.
++        // A damaged imported cycle must never cause unbounded recursion.
++        val stack = HashSet<Long>()
++        val checked = HashSet<Long>()
++        fun allowed(row: ProxyEntity): Boolean {
++            if (row.id == target || row.id in stack) return false
++            if (row.id in checked || row.type != ProxyEntity.TYPE_CHAIN) return true
++            val children = row.chainBean?.proxies ?: return false
++            if (target in children || stack.size >= 128) return false
++            stack.add(row.id)
++            if (children.isNotEmpty() && !ProfileManager.getProfiles(children).all { allowed(it) }) return false
++            stack.remove(row.id)
++            checked.add(row.id)
++            return true
+         }
+-
+-        return true
+-    }
+-
+-    fun testProfileContains(profile: ProxyEntity, anotherProfile: ProxyEntity): Boolean {
+-        if (profile.type != 8 || anotherProfile.type != 8) return false
+-        if (profile.id == anotherProfile.id) return true
+-        val proxies = profile.chainBean!!.proxies
+-        if (proxies.contains(anotherProfile.id)) return true
+-        if (proxies.isNotEmpty()) {
+-            for (entity in ProfileManager.getProfiles(proxies)) {
+-                if (testProfileContains(entity, anotherProfile)) {
+-                    return true
+-                }
+-            }
+-        }
+-        return false
++        return allowed(profile)
+     }
+ 
+     var replacing = 0
+@@ -208,13 +203,11 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+     val selectProfileForAdd =
+         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { (resultCode, data) ->
+             if (resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
+-                DataStore.dirty = true
+-
+                 val profile = ProfileManager.getProfile(
+-                    data!!.getLongExtra(
++                    data?.getLongExtra(
+                         ProfileSelectActivity.EXTRA_PROFILE_ID, 0
+-                    )
+-                )!!
++                    ) ?: return@runOnDefaultDispatcher
++                ) ?: return@runOnDefaultDispatcher
+ 
+                 if (!testProfileAllowed(profile)) {
+                     onMainDispatcher {
+@@ -224,7 +217,9 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+                     }
+                 } else {
+                     configurationList.post {
++                        DataStore.dirty = true
+                         if (replacing != 0) {
++                            if (replacing !in 1..proxyList.size) return@post
+                             proxyList[replacing - 1] = profile
+                             configurationAdapter.notifyItemChanged(replacing)
+                         } else {
+@@ -258,17 +253,33 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
          val trafficText: TextView = binding.trafficText
          val editButton = binding.edit
          val shareLayout = binding.share
@@ -5972,7 +6586,15 @@ index ed079f3..00aa543 100644
              trafficText.isVisible = showTraffic
              if (showTraffic) {
                  trafficText.text = itemView.context.getString(
-@@ -287,7 +306,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+@@ -279,6 +290,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
+             }
+ 
+             editButton.setOnClickListener {
++                if (bindingAdapterPosition !in 1..proxyList.size) return@setOnClickListener
+                 replacing = bindingAdapterPosition
+                 selectProfileForAdd.launch(Intent(
+                     this@ChainSettingsActivity, ProfileSelectActivity::class.java
+@@ -287,7 +299,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
                  })
              }
  
@@ -11573,10 +12195,10 @@ index 2205185..edca795 100644
              app:fastScrollAutoHide="true"
              app:fastScrollThumbColor="?colorPrimary"
 diff --git a/app/src/main/res/layout/layout_route_item.xml b/app/src/main/res/layout/layout_route_item.xml
-index 506ee13..0ee2c8f 100644
+index 506ee13..558e90f 100644
 --- a/app/src/main/res/layout/layout_route_item.xml
 +++ b/app/src/main/res/layout/layout_route_item.xml
-@@ -6,75 +6,101 @@
+@@ -6,75 +6,103 @@
      android:id="@+id/content"
      android:layout_width="match_parent"
      android:layout_height="wrap_content"
@@ -11618,7 +12240,9 @@ index 506ee13..0ee2c8f 100644
              <TextView
 -                android:id="@+id/profile_name"
 +                android:layout_width="wrap_content"
-+                android:layout_height="32dp"
++                android:layout_height="wrap_content"
++                android:minHeight="32dp"
++                android:paddingHorizontal="4dp"
 +                android:minWidth="32dp"
 +                style="@style/AxisIndex"
 +                android:id="@+id/axis_priority"
@@ -11712,7 +12336,7 @@ index 506ee13..0ee2c8f 100644
              <LinearLayout
                  android:layout_width="0dp"
                  android:layout_height="wrap_content"
-@@ -85,20 +111,25 @@
+@@ -85,20 +113,25 @@
                      android:layout_width="wrap_content"
                      android:layout_height="wrap_content"
                      android:textAppearance="?android:attr/textAppearanceSmall"
@@ -11744,7 +12368,7 @@ index 506ee13..0ee2c8f 100644
                  android:contentDescription="@string/share"
                  android:focusable="true"
                  android:nextFocusLeft="@+id/container"
-@@ -110,6 +141,7 @@
+@@ -110,6 +143,7 @@
                      android:padding="12dp">
                      <androidx.appcompat.widget.AppCompatImageView
                          android:id="@+id/shareIcon"
@@ -11752,7 +12376,7 @@ index 506ee13..0ee2c8f 100644
                          android:layout_width="wrap_content"
                          android:layout_height="wrap_content"
                          app:srcCompat="@drawable/ic_social_share" />
-@@ -117,15 +149,25 @@
+@@ -117,15 +151,25 @@
              </LinearLayout>
              <androidx.appcompat.widget.AppCompatImageView
                  android:id="@+id/edit"
@@ -16529,7 +17153,7 @@ index 0000000..47e1fe2
 +</resources>
 diff --git a/app/src/main/res/values-zh/updates.xml b/app/src/main/res/values-zh/updates.xml
 new file mode 100644
-index 0000000..6a39f04
+index 0000000..28fa391
 --- /dev/null
 +++ b/app/src/main/res/values-zh/updates.xml
 @@ -0,0 +1,34 @@
@@ -16565,14 +17189,14 @@ index 0000000..6a39f04
 +    <string name="up_notes">更新日志</string>
 +    <string name="up_no_notes">该版本未提供更新日志。</string>
 +    <string name="up_retry">重试</string>
-+    <string name="up_log">全新连接表盘，可直接选择节点、连接和断开。\n\n设置与协议编辑器支持分区导航，节点和分流规则按优先顺序排列。\n\n统一浅色界面，优化大字体和宽屏布局。</string>
++    <string name="up_log">首页可导入节点，连接表盘显示连接状态。设置与协议编辑器支持分区跳转，分流规则显示优先级。\n\n优化浅色界面、大字体与列表操作，修复快速编辑规则和预览版本排序问题。\n\n内核更新至 sing-box 1.14.13 和 Xray 26.12.31。</string>
 +</resources>
 diff --git a/app/src/main/res/values-zh/v2.xml b/app/src/main/res/values-zh/v2.xml
 new file mode 100644
-index 0000000..23f85f1
+index 0000000..7738088
 --- /dev/null
 +++ b/app/src/main/res/values-zh/v2.xml
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,52 @@
 +<resources>
 +    <string name="v2_mode">运行与省电模式</string>
 +    <string name="v2_buffer_limit">请输入 1 至 4096 KB。</string>
@@ -16622,6 +17246,8 @@ index 0000000..23f85f1
 +    <string name="v2_less">收起高级选项</string>
 +    <string name="v2_routes">按出站方式浏览</string>
 +    <string name="v2_priority">规则从上到下依次匹配，选择出站方式可定位规则。</string>
++    <string name="v2_import_nodes">导入节点</string>
++    <string name="v2_priority">优先级 %1$d</string>
 +</resources>
 diff --git a/app/src/main/res/values/liquid_colors.xml b/app/src/main/res/values/liquid_colors.xml
 index 43e300e..fc90881 100644
@@ -16664,7 +17290,7 @@ index 0000000..a09639b
 +</resources>
 diff --git a/app/src/main/res/values/obs_components.xml b/app/src/main/res/values/obs_components.xml
 new file mode 100644
-index 0000000..a3b8855
+index 0000000..dc617a4
 --- /dev/null
 +++ b/app/src/main/res/values/obs_components.xml
 @@ -0,0 +1,133 @@
@@ -16685,7 +17311,7 @@ index 0000000..a3b8855
 +        <item name="android:fontFamily">monospace</item>
 +        <item name="android:textSize">12sp</item>
 +        <item name="android:textColor">@color/liquid_muted</item>
-+        <item name="android:importantForAccessibility">no</item>
++        <item name="android:importantForAccessibility">yes</item>
 +        <item name="android:gravity">center</item>
 +        <item name="android:layout_marginEnd">12dp</item>
 +    </style>
@@ -16977,7 +17603,7 @@ index 597cb26..b5c53e7 100644
 +</resources>
 diff --git a/app/src/main/res/values/updates.xml b/app/src/main/res/values/updates.xml
 new file mode 100644
-index 0000000..78233be
+index 0000000..4456935
 --- /dev/null
 +++ b/app/src/main/res/values/updates.xml
 @@ -0,0 +1,34 @@
@@ -17013,14 +17639,14 @@ index 0000000..78233be
 +    <string name="up_notes">Release notes</string>
 +    <string name="up_no_notes">No release notes provided.</string>
 +    <string name="up_retry">Retry</string>
-+    <string name="up_log">Use the connection dial to select a node, connect or disconnect.\n\nJump to a section in Settings and protocol editors. See rule priorities and find nodes faster.\n\nLight layouts adapt to larger text and wider screens.</string>
++    <string name="up_log">Import nodes from Home and check the connection dial. Jump to sections in Settings and protocol editors, and view routing priorities.\n\nImproved light layouts, large text and list controls. Fixed rapid rule changes and preview version ordering.\n\nUpdated to sing-box 1.14.13 and Xray 26.12.31.</string>
 +</resources>
 diff --git a/app/src/main/res/values/v2.xml b/app/src/main/res/values/v2.xml
 new file mode 100644
-index 0000000..b89706e
+index 0000000..97b515e
 --- /dev/null
 +++ b/app/src/main/res/values/v2.xml
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,58 @@
 +<resources>
 +    <string name="v2_mode">Power mode</string>
 +    <string name="v2_buffer_limit">Enter a value from 1 to 4096 KB.</string>
@@ -17076,6 +17702,8 @@ index 0000000..b89706e
 +    <string name="v2_less">Collapse advanced options</string>
 +    <string name="v2_routes">Browse by destination</string>
 +    <string name="v2_priority">Rules match from top to bottom. Tap a destination to locate a rule.</string>
++    <string name="v2_import_nodes">Import nodes</string>
++    <string name="v2_priority">Priority %1$d</string>
 +</resources>
 diff --git a/app/src/main/res/xml/global_preferences.xml b/app/src/main/res/xml/global_preferences.xml
 index 64f4f79..dbbcc4d 100644
@@ -17460,10 +18088,10 @@ index 0000000..92f2f39
 +}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/ReleaseVersionTest.kt b/app/src/test/java/io/nekohasekai/sagernet/ReleaseVersionTest.kt
 new file mode 100644
-index 0000000..cef4161
+index 0000000..572ff6f
 --- /dev/null
 +++ b/app/src/test/java/io/nekohasekai/sagernet/ReleaseVersionTest.kt
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,30 @@
 +package io.nekohasekai.sagernet
 +
 +import io.nekohasekai.sagernet.ui.ReleaseVersion
@@ -17479,18 +18107,57 @@ index 0000000..cef4161
 +        assertFalse(ReleaseVersion.newer("latest", "2.0.0"))
 +    }
 +
++    @Test fun previewStagesBeforeCounters() {
++        val tags = listOf("2.1.9", "2.2.0-obsidian.42", "2.2.0-alpha.1", "2.2.0-beta.22",
++            "2.2.0-rc.1", "2.2.0-rc.10", "2.2.0-rc.2147483647", "2.2.0")
++        for (a in tags.indices) for (b in tags.indices) {
++            assertEquals(a > b, ReleaseVersion.newer(tags[a], tags[b]))
++        }
++        assertFalse(ReleaseVersion.newer("v2.3.0-rc.2147483648", "2.2.0"))
++    }
++
 +    @Test fun previews() {
 +        assertTrue(ReleaseVersion.newer("v2.0.0", "2.0.0-obsidian.28"))
 +        assertFalse(ReleaseVersion.newer("v2.0.0-rc.2", "2.0.0"))
 +        assertTrue(ReleaseVersion.newer("v2.0.1-rc.1", "2.0.0"))
 +    }
 +}
+diff --git a/app/src/test/java/io/nekohasekai/sagernet/RowOrderTest.kt b/app/src/test/java/io/nekohasekai/sagernet/RowOrderTest.kt
+new file mode 100644
+index 0000000..0e78dd3
+--- /dev/null
++++ b/app/src/test/java/io/nekohasekai/sagernet/RowOrderTest.kt
+@@ -0,0 +1,24 @@
++package io.nekohasekai.sagernet
++
++import io.nekohasekai.sagernet.ui.moveRow
++import org.junit.Assert.*
++import org.junit.Test
++
++class RowOrderTest {
++    private data class Item(val id: Int, var slot: Long)
++
++    @Test fun arbitraryMovesKeepEveryIdentityAndSlot() {
++        for (n in 0..20) {
++            val slots = List(n) { it.toLong() * 3 + 2 }
++            val rows = MutableList(n) { Item(it, slots[it]) }
++            val expected = MutableList(n) { it }
++            for (from in -1..n) for (to in -1..n) {
++                val valid = from in rows.indices && to in rows.indices && from != to
++                if (valid) expected.add(to, expected.removeAt(from))
++                assertEquals(valid, rows.moveRow(from, to, { it.slot }) { row, slot -> row.slot = slot })
++                assertEquals(expected, rows.map { it.id })
++                assertEquals(slots, rows.map { it.slot })
++            }
++        }
++    }
++}
 diff --git a/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt b/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt
 new file mode 100644
-index 0000000..2c7245b
+index 0000000..6709a34
 --- /dev/null
 +++ b/app/src/test/java/io/nekohasekai/sagernet/UpdatePolicyTest.kt
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,79 @@
 +package io.nekohasekai.sagernet
 +
 +import io.nekohasekai.sagernet.ui.UpdatePolicy
@@ -17515,6 +18182,7 @@ index 0000000..2c7245b
 +    @Test fun selectChannelAndArchitecture() {
 +        val input = JSONArray().put(release("v2.0.0")).put(release("v2.1.0"))
 +            .put(release("v2.2.0-rc.1",true)).put(release("v3.0.0",abi="x86_64"))
++            .put(release("v2.2.1-beta.3"))
 +            .put(release("v4.0.0").put("draft",true)).toString()
 +        val result = UpdatePolicy.select(input,false)!!
 +        assertEquals("2.1.0",result.version)
@@ -17665,6 +18333,27 @@ index 0000000..0577d58
 +""")
 +subprocess.run(["gofmt","-w",str(target/"cpu/bridge_linux_arm64.go")],check=True)
 +subprocess.run(["go","mod","edit","-replace="+module+"="+str(target)],check=True)
+diff --git a/buildScript/lib/core/get_source.sh b/buildScript/lib/core/get_source.sh
+index f7f4809..92490bd 100755
+--- a/buildScript/lib/core/get_source.sh
++++ b/buildScript/lib/core/get_source.sh
+@@ -9,7 +9,7 @@ pushd ..
+ ####
+ 
+ if [ ! -d "sing-box" ]; then
+-  git clone --depth 1 --branch v1.14.11 https://github.com/SagerNet/sing-box.git
++  git clone --depth 1 --branch v1.14.13 https://github.com/SagerNet/sing-box.git
+ fi
+ pushd sing-box
+ git checkout "$COMMIT_SING_BOX"
+diff --git a/buildScript/lib/core/get_source_env.sh b/buildScript/lib/core/get_source_env.sh
+index 667f752..6d47a99 100644
+--- a/buildScript/lib/core/get_source_env.sh
++++ b/buildScript/lib/core/get_source_env.sh
+@@ -1,2 +1,2 @@
+-export COMMIT_SING_BOX="dd41fd809165ededc39f55d8017713cc7a223b30"
++export COMMIT_SING_BOX="e154af25aba0511eb2d8efd89178c5e2ed619007"
+ export COMMIT_LIBNEKO="1c47a3af71990a7b2192e03292b4d246c308ef0b"
 diff --git a/buildSrc/src/main/kotlin/Helpers.kt b/buildSrc/src/main/kotlin/Helpers.kt
 index 3561cdd..b693ed3 100644
 --- a/buildSrc/src/main/kotlin/Helpers.kt
@@ -17707,8 +18396,189 @@ index 233e89d..5a0b5f8 100755
  rm -r libcore-sources.jar
  
  proj=../app/libs
+diff --git a/libcore/go.mod b/libcore/go.mod
+index c0b71aa..0ceb3a5 100644
+--- a/libcore/go.mod
++++ b/libcore/go.mod
+@@ -7,9 +7,9 @@ require (
+ 	github.com/miekg/dns v1.1.72
+ 	github.com/oschwald/maxminddb-golang v1.13.1
+ 	github.com/sagernet/quic-go v0.61.0-sing-box-mod.16
+-	github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6
++	github.com/sagernet/sing v0.9.7-0.20261230095658-58e6c43ce4bb
+ 	github.com/sagernet/sing-box v1.0.0 // replaced
+-	github.com/sagernet/sing-tun v0.9.7-0.20261215065133-72d5a0b1f096
++	github.com/sagernet/sing-tun v0.9.7-0.20261230124841-f1802ede657b
+ 	github.com/ulikunitz/xz v0.5.15
+ 	golang.org/x/mobile v0.0.0-20231108233038-35478a0c49da
+ 	golang.org/x/sys v0.49.0
+@@ -61,15 +61,15 @@ require (
+ 	github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 // indirect
+ 	github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 // indirect
+ 	github.com/sagernet/nftables v0.3.0-mod.4.0.20261114074246-0b310c3e010b // indirect
+-	github.com/sagernet/sing-mux v0.3.10-0.20261222105445-e0956bd0503b // indirect
+-	github.com/sagernet/sing-quic v0.7.2-0.20261222105445-4e091c605615 // indirect
++	github.com/sagernet/sing-mux v0.3.10-0.20261230102415-5a3948a84c7e // indirect
++	github.com/sagernet/sing-quic v0.7.2-0.20261230081637-f9ebbd469c9a // indirect
+ 	github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87 // indirect
+ 	github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6 // indirect
+-	github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db // indirect
++	github.com/sagernet/sing-shadowtls v0.2.2-0.20261230081606-84bf1aa59bd2 // indirect
+ 	github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 // indirect
+ 	github.com/sagernet/sing-vmess v0.2.9-0.20261222105445-389585b06e6f // indirect
+ 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
+-	github.com/sagernet/wireguard-go v0.0.8-0.20261213132849-e688beddfd07 // indirect
++	github.com/sagernet/wireguard-go v0.0.8-0.20261230030348-fe59096fca7c // indirect
+ 	github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 // indirect
+ 	github.com/vishvananda/netns v0.0.5 // indirect
+ 	github.com/zeebo/blake3 v0.2.4 // indirect
+diff --git a/libcore/go.sum b/libcore/go.sum
+index e1fab6c..783b7f8 100644
+--- a/libcore/go.sum
++++ b/libcore/go.sum
+@@ -21,10 +21,10 @@ github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1
+ github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+ github.com/florianl/go-nfqueue/v2 v2.1.0 h1:Fywt30TY/evxyDySpXjxQ1jsRW7nQbLpOhELqpr4068=
+ github.com/florianl/go-nfqueue/v2 v2.1.0/go.mod h1:8PKUM5rYoVFO5IZV1bifx4/b0jHAglKkHXr9PRwzi4Y=
+-github.com/fsnotify/fsnotify v1.7.0 h1:8JEhPFa5W2WU7YfeZzPNqzMP6Lwt7L2715Ggo0nosvA=
+-github.com/fsnotify/fsnotify v1.7.0/go.mod h1:40Bi/Hjc2AVfZrqy+aj+yEI+/bRxZnMJyTJwOpGvigM=
+ github.com/fsnotify/fsnotify v1.10.1 h1:b0/UzAf9yR5rhf3RPm9gf3ehBPpf0oZKIjtpKrx59Ho=
+ github.com/fsnotify/fsnotify v1.10.1/go.mod h1:TLheqan6HD6GBK6PrDWyDPBaEV8LspOxvPSjC+bVfgo=
++github.com/fsnotify/fsnotify v1.7.0 h1:8JEhPFa5W2WU7YfeZzPNqzMP6Lwt7L2715Ggo0nosvA=
++github.com/fsnotify/fsnotify v1.7.0/go.mod h1:40Bi/Hjc2AVfZrqy+aj+yEI+/bRxZnMJyTJwOpGvigM=
+ github.com/go-chi/chi/v5 v5.2.2 h1:CMwsvRVTbXVytCk1Wd72Zy1LAsAh9GxMmSNWLHCG618=
+ github.com/go-chi/chi/v5 v5.2.2/go.mod h1:L2yAIGWB3H+phAw1NxKwWM+7eUH/lU8pOMm5hHcoops=
+ github.com/go-chi/chi/v5 v5.2.5 h1:Eg4myHZBjyvJmAFjFvWgrqDTXFyOzjj7YIm3L3mu6Ug=
+@@ -91,10 +91,10 @@ github.com/libp2p/go-netroute v0.2.1 h1:V8kVrpD8GK0Riv15/7VN6RbUQ3URNZVosw7H2v9t
+ github.com/libp2p/go-netroute v0.2.1/go.mod h1:hraioZr0fhBjG0ZRXJJ6Zj2IVEVNx6tDTFQfSmcq7mQ=
+ github.com/logrusorgru/aurora v2.0.3+incompatible h1:tOpm7WcpBTn4fjmVfgpQq0EfczGlG91VSDkswnjF5A8=
+ github.com/logrusorgru/aurora v2.0.3+incompatible/go.mod h1:7rIyQOR62GCctdiQpZ/zOJlFyk6y+94wXzv6RNZgaR4=
+-github.com/mdlayher/netlink v1.7.3-0.20250113171957-fbb4dce95f42 h1:A1Cq6Ysb0GM0tpKMbdCXCIfBclan4oHk1Jb+Hrejirg=
+-github.com/mdlayher/netlink v1.7.3-0.20250113171957-fbb4dce95f42/go.mod h1:BB4YCPDOzfy7FniQ/lxuYQ3dgmM2cZumHbK8RpTjN2o=
+ github.com/mdlayher/netlink v1.11.2 h1:HKh2jqe+omdSWcQ88nrT7INE61B0NXfiSPFdgL4YbNI=
+ github.com/mdlayher/netlink v1.11.2/go.mod h1:uT2Yc/QLaZubzDpZIBi9d4GoeLwtp3x1AMeqSRrK2sA=
++github.com/mdlayher/netlink v1.7.3-0.20250113171957-fbb4dce95f42 h1:A1Cq6Ysb0GM0tpKMbdCXCIfBclan4oHk1Jb+Hrejirg=
++github.com/mdlayher/netlink v1.7.3-0.20250113171957-fbb4dce95f42/go.mod h1:BB4YCPDOzfy7FniQ/lxuYQ3dgmM2cZumHbK8RpTjN2o=
+ github.com/mdlayher/socket v0.5.1 h1:VZaqt6RkGkt2OE9l3GcC6nZkqD3xKeQLyfleW/uBcos=
+ github.com/mdlayher/socket v0.5.1/go.mod h1:TjPLHI1UgwEv5J1B5q0zTZq12A/6H7nKmtTanQE37IQ=
+ github.com/mdlayher/socket v0.6.0 h1:ScZPaAGyO1icQnbFrhPM8mnXyMu9qukC1K4ZoM2IQKU=
+@@ -131,10 +131,10 @@ github.com/sagernet/fswatch v0.1.1 h1:YqID+93B7VRfqIH3PArW/XpJv5H4OLEVWDfProGoRQ
+ github.com/sagernet/fswatch v0.1.1/go.mod h1:nz85laH0mkQqJfaOrqPpkwtU1znMFNVTpT/5oRsVz/o=
+ github.com/sagernet/fswatch v0.1.3-0.20261206004412-0f3da2cc8c36 h1:RY1J/BxUPPNspZmn/RXThfGIaKVsjeGzT721xHb9A4g=
+ github.com/sagernet/fswatch v0.1.3-0.20261206004412-0f3da2cc8c36/go.mod h1:Kiyt2FElXESdAWKm3zsjIZFU6K/4VOeDLBMu68TvRM8=
+-github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 h1:IdQ7yTKkB2wv8txwshxUroPlO4npOYAV71xb7xQ7Lys=
+-github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1/go.mod h1:9O3SQskYuCfdHNvHEsWuEAgoyKEF74PiWp4NsNUia8g=
+ github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb h1:pprQtDqNgqXkRsXn+0E8ikKOemzmum8bODjSfDene38=
+ github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb/go.mod h1:QkkPEJLw59/tfxgapHta14UL5qMUah5NXhO0Kw2Kan4=
++github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1 h1:IdQ7yTKkB2wv8txwshxUroPlO4npOYAV71xb7xQ7Lys=
++github.com/sagernet/gvisor v0.0.0-20260727.0-sing-box-mod.1/go.mod h1:9O3SQskYuCfdHNvHEsWuEAgoyKEF74PiWp4NsNUia8g=
+ github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a h1:ObwtHN2VpqE0ZNjr6sGeT00J8uU7JF4cNUdb44/Duis=
+ github.com/sagernet/netlink v0.0.0-20240612041022-b9a21c07ac6a/go.mod h1:xLnfdiJbSp8rNqYEdIW/6eDO4mVoogml14Bh2hSiFpM=
+ github.com/sagernet/netlink v0.0.0-20261125120807-b006b90aa077 h1:L1pxwVWz02wU/ojtL/TpR9jfT/LUsDlP7AoXrc2SX+0=
+@@ -149,16 +149,16 @@ github.com/sagernet/quic-go v0.61.0-sing-box-mod.16 h1:lbYSW7JcDaNnBKIc6x4c8FHGr
+ github.com/sagernet/quic-go v0.61.0-sing-box-mod.16/go.mod h1:hmLC8GJPp+BrpBgrgJnacvI4fZGIhasuy1ROJJ8GR4E=
+ github.com/sagernet/sing v0.7.18 h1:iZHkaru1/MoHugx3G+9S3WG4owMewKO/KvieE2Pzk4E=
+ github.com/sagernet/sing v0.7.18/go.mod h1:ARkL0gM13/Iv5VCZmci/NuoOlePoIsW0m7BWfln/Hak=
+-github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6 h1:LAZcfYky0CCqfleRGw+ooh4/HljQGZ9TVYdQ3aYDRJQ=
+-github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
++github.com/sagernet/sing v0.9.7-0.20261230095658-58e6c43ce4bb h1:PAPUO14JLb51ZkrQbQHF99JnbNyKBr/xSuLOngOPulA=
++github.com/sagernet/sing v0.9.7-0.20261230095658-58e6c43ce4bb/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
++github.com/sagernet/sing-mux v0.3.10-0.20261230102415-5a3948a84c7e h1:e2MPN5513yJ8hgfggvut0ZjlnyA2or9jC/P/XQtd2KE=
++github.com/sagernet/sing-mux v0.3.10-0.20261230102415-5a3948a84c7e/go.mod h1:jricpwCOndDsTEM1TM3piJvhL/2Mm7OhLkm+JadJJ1Q=
+ github.com/sagernet/sing-mux v0.3.4 h1:ZQplKl8MNXutjzbMVtWvWG31fohhgOfCuUZR4dVQ8+s=
+ github.com/sagernet/sing-mux v0.3.4/go.mod h1:QvlKMyNBNrQoyX4x+gq028uPbLM2XeRpWtDsWBJbFSk=
+-github.com/sagernet/sing-mux v0.3.10-0.20261222105445-e0956bd0503b h1:MyS2bNy6ahWbOl4C+6A1ZAgQcyQi3k3g2i5OYD0rhWU=
+-github.com/sagernet/sing-mux v0.3.10-0.20261222105445-e0956bd0503b/go.mod h1:jricpwCOndDsTEM1TM3piJvhL/2Mm7OhLkm+JadJJ1Q=
+ github.com/sagernet/sing-quic v0.5.2 h1:I3vlfRImhr0uLwRS3b3ib70RMG9FcXtOKKUDz3eKRWc=
+ github.com/sagernet/sing-quic v0.5.2/go.mod h1:evP1e++ZG8TJHVV5HudXV4vWeYzGfCdF4HwSJZcdqkI=
+-github.com/sagernet/sing-quic v0.7.2-0.20261222105445-4e091c605615 h1:0KixdVXWP+7Wl69fhq7v4TOlLE1jNDSv2j3RplGmFhs=
+-github.com/sagernet/sing-quic v0.7.2-0.20261222105445-4e091c605615/go.mod h1:UosVu7aIq9mn6AFJrMRXLkAYDTF+W/iYXDsr9fJ4Xe4=
++github.com/sagernet/sing-quic v0.7.2-0.20261230081637-f9ebbd469c9a h1:xEIFY3scMEvrlSjSZGQBc/0nhQ3HVyB49as3S5U4hgY=
++github.com/sagernet/sing-quic v0.7.2-0.20261230081637-f9ebbd469c9a/go.mod h1:UosVu7aIq9mn6AFJrMRXLkAYDTF+W/iYXDsr9fJ4Xe4=
+ github.com/sagernet/sing-shadowsocks v0.2.8 h1:PURj5PRoAkqeHh2ZW205RWzN9E9RtKCVCzByXruQWfE=
+ github.com/sagernet/sing-shadowsocks v0.2.8/go.mod h1:lo7TWEMDcN5/h5B8S0ew+r78ZODn6SwVaFhvB6H+PTI=
+ github.com/sagernet/sing-shadowsocks v0.2.9-0.20261222105445-c2a6315dad87 h1:PQ78t8uEfzCGGBoAxv3gBSUHEdwufMLsE/U4N41jT80=
+@@ -169,14 +169,14 @@ github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6 h1:W6
+ github.com/sagernet/sing-shadowsocks2 v0.2.2-0.20261222105445-5a07ac6276e6/go.mod h1:RnXS0lExcDAovvDeniJ4IKa2IuChrdipolPYWBv9hWQ=
+ github.com/sagernet/sing-shadowtls v0.2.1-0.20250503051639-fcd445d33c11 h1:tK+75l64tm9WvEFrYRE1t0YxoFdWQqw/h7Uhzj0vJ+w=
+ github.com/sagernet/sing-shadowtls v0.2.1-0.20250503051639-fcd445d33c11/go.mod h1:sWqKnGlMipCHaGsw1sTTlimyUpgzP4WP3pjhCsYt9oA=
+-github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db h1:dnRMVU7O6mcCe+NG7mQ2qefFfGrJ6XPkALBgKZpGcKg=
+-github.com/sagernet/sing-shadowtls v0.2.2-0.20261130041900-48a23e99c5db/go.mod h1:WyztWlXzZUKSu8uXVRfXTo4vgK2Jvpe5X6+sWRmUZrI=
++github.com/sagernet/sing-shadowtls v0.2.2-0.20261230081606-84bf1aa59bd2 h1:DtfuIkOu0o8lLV5E4weZMLuKyXMJPGJIEE/7f+s25K4=
++github.com/sagernet/sing-shadowtls v0.2.2-0.20261230081606-84bf1aa59bd2/go.mod h1:szrSdB+mFKrszDLRl9eZ7fr382r5k7NqTmDb/yFBfeY=
+ github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496 h1:ZUGbEh1Kvhsv9rwc7usnGFClhcyn3irbP7/13yJa1k4=
+ github.com/sagernet/sing-snell v0.0.0-20261130040758-408285b2f496/go.mod h1:9O6b0qRI/QjuycrYQVnftrRjztzHUV2qYuX6rmpDtCY=
+ github.com/sagernet/sing-tun v0.7.10 h1:lLBaS9uL0mK/FCGDe3N4oKQxjMGfmv3u2/6jKtmq4Pw=
+ github.com/sagernet/sing-tun v0.7.10/go.mod h1:pUEjh9YHQ2gJT6Lk0TYDklh3WJy7lz+848vleGM3JPM=
+-github.com/sagernet/sing-tun v0.9.7-0.20261215065133-72d5a0b1f096 h1:0+lAvCD5BJjmN5OefNCjLBtkyiCae2s+eHNs/srJ9MM=
+-github.com/sagernet/sing-tun v0.9.7-0.20261215065133-72d5a0b1f096/go.mod h1:oJMkxLEjgoJ/o9ngJiozzn7Ol/w2Vk20lEKxXtHj+08=
++github.com/sagernet/sing-tun v0.9.7-0.20261230124841-f1802ede657b h1:PRJT/jqzKmgJgKf5xZd4JlPbtzvGC51/d6f+nEnWnXI=
++github.com/sagernet/sing-tun v0.9.7-0.20261230124841-f1802ede657b/go.mod h1:oJMkxLEjgoJ/o9ngJiozzn7Ol/w2Vk20lEKxXtHj+08=
+ github.com/sagernet/sing-vmess v0.2.7 h1:2ee+9kO0xW5P4mfe6TYVWf9VtY8k1JhNysBqsiYj0sk=
+ github.com/sagernet/sing-vmess v0.2.7/go.mod h1:5aYoOtYksAyS0NXDm0qKeTYW1yoE1bJVcv+XLcVoyJs=
+ github.com/sagernet/sing-vmess v0.2.9-0.20261222105445-389585b06e6f h1:e59a6JvRAh9QEIvZvRmDu2TEzF592huCMvLmizFZ3so=
+@@ -185,14 +185,14 @@ github.com/sagernet/smux v1.5.50-sing-box-mod.1 h1:XkJcivBC9V4wBjiGXIXZ229aZCU1h
+ github.com/sagernet/smux v1.5.50-sing-box-mod.1/go.mod h1:NjhsCEWedJm7eFLyhuBgIEzwfhRmytrUoiLluxs5Sk8=
+ github.com/sagernet/wireguard-go v0.0.1-beta.7 h1:ltgBwYHfr+9Wz1eG59NiWnHrYEkDKHG7otNZvu85DXI=
+ github.com/sagernet/wireguard-go v0.0.1-beta.7/go.mod h1:jGXij2Gn2wbrWuYNUmmNhf1dwcZtvyAvQoe8Xd8MbUo=
+-github.com/sagernet/wireguard-go v0.0.8-0.20261213132849-e688beddfd07 h1:j+1gNEn/dAVieiqRh59yYE1P+KnY5O7PO5aWJgteNBU=
+-github.com/sagernet/wireguard-go v0.0.8-0.20261213132849-e688beddfd07/go.mod h1:er10sELpmzLXq7S7Pbc1Zsbyapcr+/gxNAHKTo6fzVA=
++github.com/sagernet/wireguard-go v0.0.8-0.20261230030348-fe59096fca7c h1:sRQgvljK6TZd3OMFR/YjLINO8ubXMxiJTVTGXppURyY=
++github.com/sagernet/wireguard-go v0.0.8-0.20261230030348-fe59096fca7c/go.mod h1:er10sELpmzLXq7S7Pbc1Zsbyapcr+/gxNAHKTo6fzVA=
+ github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854 h1:6uUiZcDRnZSAegryaUGwPC/Fj13JSHwiTftrXhMmYOc=
+ github.com/sagernet/ws v0.0.0-20231204124109-acfe8907c854/go.mod h1:LtfoSK3+NG57tvnVEHgcuBW9ujgE8enPSgzgwStwCAA=
+ github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
+-github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
+ github.com/stretchr/testify v1.10.0 h1:Xv5erBjTwe/5IxqUQTdXv5kgmIvbHo3QQyRwhJsOfJA=
+ github.com/stretchr/testify v1.10.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=
++github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
+ github.com/ulikunitz/xz v0.5.15 h1:9DNdB5s+SgV3bQ2ApL10xRc35ck0DuIX/isZvIk+ubY=
+ github.com/ulikunitz/xz v0.5.15/go.mod h1:nbz6k7qbPmH4IRqmfOplQw/tblSgqTqBwxkY0oWt/14=
+ github.com/vishvananda/netns v0.0.5 h1:DfiHV+j8bA32MFM7bfEunvT8IAqQ/NzSJHtcmW5zdEY=
+@@ -265,25 +265,25 @@ golang.org/x/sys v0.0.0-20190412213103-97732733099d/go.mod h1:h1NjWce9XRLGQEsW7w
+ golang.org/x/sys v0.0.0-20201119102817-f84b799fce68/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+ golang.org/x/sys v0.0.0-20210423082822-04245dca01da/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+ golang.org/x/sys v0.1.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+-golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/sys v0.35.0 h1:vz1N37gP5bs89s7He8XuIYXpyY0+QlsKmzipCbUtyxI=
+ golang.org/x/sys v0.35.0/go.mod h1:BJP2sWEmIv4KK5OTEluFJCKSidICx8ciO85XgH3Ak8k=
+ golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=
+ golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
++golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+ golang.org/x/term v0.0.0-20201126162022-7de9c90e9dd1/go.mod h1:bj7SfCRtBDWHUb9snDiAeCFNEtKQo2Wmx5Cou7ajbmo=
+ golang.org/x/term v0.34.0 h1:O/2T7POpk0ZZ7MAzMeWFSg6S5IpWd/RXDlM9hgM3DR4=
+ golang.org/x/term v0.34.0/go.mod h1:5jC53AEywhIVebHgPVeg0mj8OD3VO9OzclacVrqpaAw=
++golang.org/x/text v0.28.0 h1:rhazDwis8INMIwQ4tpjLDzUhx6RlXqZNPEM0huQojng=
++golang.org/x/text v0.28.0/go.mod h1:U8nCwOR8jO/marOQ0QbDiOngZVEBB7MAiitBuMjXiNU=
+ golang.org/x/text v0.3.0/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=
+ golang.org/x/text v0.3.3/go.mod h1:5Zoc/QRtKVWzQhOtBMvqHzDpF6irO9z98xDceosuGiQ=
+ golang.org/x/text v0.3.6/go.mod h1:5Zoc/QRtKVWzQhOtBMvqHzDpF6irO9z98xDceosuGiQ=
+-golang.org/x/text v0.28.0 h1:rhazDwis8INMIwQ4tpjLDzUhx6RlXqZNPEM0huQojng=
+-golang.org/x/text v0.28.0/go.mod h1:U8nCwOR8jO/marOQ0QbDiOngZVEBB7MAiitBuMjXiNU=
+ golang.org/x/text v0.41.0 h1:vz/seA0lnX87Othu2f/0L24RcgrXD9/YFTSuGjj3rH8=
+ golang.org/x/text v0.41.0/go.mod h1:jvf1O8ajNzZqhSrQBPbutR/EB83Cc0CFrezNQIwbb5M=
+-golang.org/x/time v0.9.0 h1:EsRrnYcQiGH+5FfbgvV4AP7qEZstoyrHB0DzarOQ4ZY=
+-golang.org/x/time v0.9.0/go.mod h1:3BpzKBy/shNhVucY/MWOyx10tF3SFh9QdLuxbVysPQM=
+ golang.org/x/time v0.15.0 h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U=
+ golang.org/x/time v0.15.0/go.mod h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno=
++golang.org/x/time v0.9.0 h1:EsRrnYcQiGH+5FfbgvV4AP7qEZstoyrHB0DzarOQ4ZY=
++golang.org/x/time v0.9.0/go.mod h1:3BpzKBy/shNhVucY/MWOyx10tF3SFh9QdLuxbVysPQM=
+ golang.org/x/tools v0.0.0-20180917221912-90fa682c2a6e/go.mod h1:n7NCudcB/nEzxVGmLbDWY5pfWTLqBcC2KZ6jyYvM4mQ=
+ golang.org/x/tools v0.0.0-20200130002326-2f3ba24bd6e7/go.mod h1:TB2adYChydJhpapKDTa4BR/hXlZSLoq2Wpct/0txZ28=
+ golang.org/x/tools v0.36.0 h1:kWS0uv/zsvHEle1LbV5LE8QujrxB3wfQyxHfhOk0Qkg=
+@@ -298,9 +298,9 @@ google.golang.org/genproto/googleapis/rpc v0.0.0-20251202230838-ff82c1b0f217/go.
+ google.golang.org/grpc v1.73.0 h1:VIWSmpI2MegBtTuFt5/JWy2oXxtjJ/e89Z70ImfD2ok=
+ google.golang.org/grpc v1.73.0/go.mod h1:50sbHOUqWoCQGI8V2HQLJM0B+LMlIUjNSZmow7EVBQc=
+ google.golang.org/grpc v1.79.1/go.mod h1:KmT0Kjez+0dde/v2j9vzwoAScgEPx/Bw1CYChhHLrHQ=
++google.golang.org/protobuf v1.36.11/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+ google.golang.org/protobuf v1.36.6 h1:z1NpPI8ku2WgiWnf+t9wTPsn6eP1L7ksHUlkfLvd9xY=
+ google.golang.org/protobuf v1.36.6/go.mod h1:jduwjTPXsFjZGTmRluh+L6NjiWu7pchiJ2/5YcXBHnY=
+-google.golang.org/protobuf v1.36.11/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+ gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
+ gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 diff --git a/nb4a.properties b/nb4a.properties
-index 201b34e..2cc58bf 100644
+index 201b34e..01aa3ea 100644
 --- a/nb4a.properties
 +++ b/nb4a.properties
 @@ -1,4 +1,4 @@
@@ -17716,6 +18586,6 @@ index 201b34e..2cc58bf 100644
 -VERSION_NAME=1.4.2-liquid.2
 -PRE_VERSION_NAME=1.4.2-liquid.2-tsubasa
 -VERSION_CODE=48
-+VERSION_NAME=2.2.0
-+PRE_VERSION_NAME=2.2.0-obsidian.1
++VERSION_NAME=2.2.1
++PRE_VERSION_NAME=2.2.1-obsidian.1
 +VERSION_CODE=80
