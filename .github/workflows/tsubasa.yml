@@ -26,39 +26,43 @@ jobs:
           git apply --whitespace=error flow.patch
           git apply --whitespace=error obsidian.patch
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.2.0/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.2.1/" nb4a.properties
           bash yamabiko.sh
       - name: Build pinned Xray for Android ARM64
         run: |
           set -eu
-          curl -fsSL --retry 3 https://proxy.golang.org/github.com/xtls/xray-core/@v/v1.260327.0.zip -o "$RUNNER_TEMP/xray.zip"
-          echo "fe816fc347cbb4996a308b648370f4dbda046946d9beef8034c3f6a753fb8a6a  $RUNNER_TEMP/xray.zip" | sha256sum -c -
+          curl -fsSL --retry 3 https://proxy.golang.org/github.com/xtls/xray-core/@v/v1.260327.1-0.20261231044821-b1ed35bdafa1.zip -o "$RUNNER_TEMP/xray.zip"
+          echo "c6c373d92051568858de78c78982f272e08d86ca8c6cffdeadaf6dc50e4e7e28  $RUNNER_TEMP/xray.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/xray.zip" -d "$RUNNER_TEMP"
-          src="$RUNNER_TEMP/github.com/xtls/xray-core@v1.260327.0"
+          src="$RUNNER_TEMP/github.com/xtls/xray-core@v1.260327.1-0.20261231044821-b1ed35bdafa1"
           mkdir -p app/src/main/assets/xray
           cp "$src/LICENSE" app/src/main/assets/xray/
-          echo 'https://github.com/XTLS/Xray-core/tree/d2758a023cd7f4174a5a5fa4ff66e487d4342ba0' > app/src/main/assets/xray/SOURCE
+          echo 'https://github.com/XTLS/Xray-core/tree/b1ed35bdafa1625a8764fe8df95009fc66df0841' > app/src/main/assets/xray/SOURCE
           cd "$src"
+          export GOTOOLCHAIN=go1.27.5
           GOOS=android GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libxray.so" ./main
           go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/xray" ./main
+          "$RUNNER_TEMP/xray" version | grep -F 'Xray 26.12.31 '
       - name: Identify native sources
         id: native
-        run: echo "key=$({ git ls-tree HEAD buildScript libcore android114.patch neko114.patch; sha256sum libcore/build.sh buildScript/lib/core/arm64_bridge.py libcore/go.mod; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "key=$({ git ls-tree HEAD buildScript libcore android114.patch neko114.patch; sha256sum libcore/build.sh buildScript/lib/core/arm64_bridge.py buildScript/lib/core/get_source.sh buildScript/lib/core/get_source_env.sh libcore/go.mod libcore/go.sum; } | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v5
         id: core
         with:
           path: app/libs/libcore.aar
-          key: libcore-${{ steps.native.outputs.key }}-go126-core11411
+          key: libcore-${{ steps.native.outputs.key }}-go126-core11413
       - if: steps.core.outputs.cache-hit != 'true'
         run: |
           NB_ARM64_RELEASE=1 ./run lib core
+      - name: Verify bundled sing-box on both fresh and cached builds
+        run: |
           unzip -p app/libs/libcore.aar jni/arm64-v8a/libgojni.so > "$RUNNER_TEMP/libgojni.so"
-          grep -aFq "1.14.11-neko-tsubasa" "$RUNNER_TEMP/libgojni.so"
+          grep -aFq "1.14.13-neko-tsubasa" "$RUNNER_TEMP/libgojni.so"
       - uses: actions/cache/save@v5
         if: steps.core.outputs.cache-hit != 'true'
         with:
           path: app/libs/libcore.aar
-          key: libcore-${{ steps.native.outputs.key }}-go126-core11411
+          key: libcore-${{ steps.native.outputs.key }}-go126-core11413
       - uses: gradle/actions/setup-gradle@v4
       - name: Build optimized Obsidian ARM64 release
         run: |
@@ -73,7 +77,7 @@ jobs:
           for abi in arm64-v8a; do
             unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
             "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
-            grep -F "versionName='2.2.0'" "$RUNNER_TEMP/badging"
+            grep -F "versionName='2.2.1'" "$RUNNER_TEMP/badging"
             grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
             if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
             unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
