@@ -1,12 +1,6 @@
 name: Obsidian signed upgrade
 on:
   workflow_dispatch:
-    inputs:
-      benchmark:
-        description: Also run matched navigation benchmarks
-        required: false
-        type: boolean
-        default: false
 permissions:
   actions: read
   contents: read
@@ -14,9 +8,549 @@ jobs:
   upgrade:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoBox-Liquid-Tsubasa-CI
+          path: after
+          github-token: ${{ github.token }}
+          run-id: 53234314186
+      - name: Stage public signature data for arm64-v8a
+        run: |
+          cat >> NekoBox-2.3.0-arm64-v8a.apk.patch <<'EOF'
+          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
+          EOF
+      - name: Verify locally signed 2.3.0 arm64-v8a
+        run: |
+          python3 - <<'PY'
+          import base64,json,zlib,hashlib,pathlib
+          apk=pathlib.Path('after/NekoBox-Liquid-Tsubasa-arm64-v8a.apk').read_bytes()
+          assert hashlib.sha256(apk).hexdigest()=='2891e31622ed941956eb40c832a4d11e076ee094356bd6db1f2bab49abc970d8'
+          patch=pathlib.Path('NekoBox-2.3.0-arm64-v8a.apk.patch').read_text()
+          ops=json.loads(zlib.decompress(base64.b64decode(patch)))
+          result=b''.join(base64.b64decode(x) if isinstance(x,str) else apk[x[0]:sum(x)] for x in ops)
+          assert hashlib.sha256(result).hexdigest()=='28f8ee4df88b1ac9c8691c2bd9ea344cd6b8fd93da386bd3dd2ff36405c68406'
+          pathlib.Path('NekoBox-2.3.0-arm64-v8a.apk').write_bytes(result)
+          PY
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs NekoBox-2.3.0-arm64-v8a.apk
+      - name: Stage the local ARM64 release for emulator tests only
+        run: mkdir current && mv NekoBox-2.3.0-arm64-v8a.apk current/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NekoBox-Obsidian-Fixed-Signature
+          path: current/*.apk
+          if-no-files-found: error
+  regression:
+    needs: upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoBox-Obsidian-Fixed-Signature
+          path: current
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoBox-Obsidian-Fixed-Signature
+          path: prior
+          github-token: ${{ github.token }}
+          run-id: 53137916617
+      - name: Verify predecessor and prepare an Android test device
+        run: |
+          set -euo pipefail
+          echo 'a3e0d666756ef8d263aa128372062de3485ae9d63658d7cd5300dc49bc53ec15  prior/NekoBox-2.2.2-arm64-v8a.apk' | sha256sum -c -
+          sdk="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
+          test -x "$sdk"
+          export PATH="$(dirname "$sdk"):$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          impl='system-images;android-36;google_apis;x86_64'
+          "$sdk" --sdk_root="$ANDROID_HOME" "$impl" "emulator" "platform-tools" > /tmp/sdk.log 2>&1 || { tail -c 1500 /tmp/sdk.log; exit 1; }
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/virtual-devices"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          avdmanager create avd -n obsidian -k "$impl" --device pixel_4 --path "$ANDROID_AVD_HOME/obsidian.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/obsidian.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
+          sudo chown "$(id -un)" /dev/kvm
+      - name: Upgrade ARM64 v2.2.2 to v2.3.0 and check manual updates
+        run: |
+          set -euo pipefail
+          mkdir checks
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -list-avds | grep -Fx obsidian
+          emulator -accel-check
+          df -h /home
+          adb version
+          adb start-server
+          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 > /tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -n 30 /tmp/emulator.log; timeout 6 adb logcat -b crash -d > checks/crash.txt 2>/dev/null || true; tail -n 50 checks/crash.txt; timeout 5 adb emu kill || true' EXIT
+          sleep 5
+          adb devices
+          kill -0 "$pid"
+          grep -Ei 'Error|FATAL|WARN|Acceleration' /tmp/emulator.log | tail -n 16 || true
+          for i in {1..100}; do
+            kill -0 "$pid"
+            if [[ "$(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            if (( i % 8 == 0 )); then adb devices; tail -n 3 /tmp/emulator.log; fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist | tee checks/abi.txt
+          grep -q arm64-v8a checks/abi.txt
+          adb shell input keyevent 82
+          adb shell cat /proc/cpuinfo | head -n 24 || true
+          sleep 5
+          pkg=moe.nb4a.debug
+          screen="$pkg/io.nekohasekai.sagernet.ui.MainActivity"
+          adb install prior/*-arm64-v8a.apk
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          adb shell am start -W -n "$screen"
+          sleep 5
+          python3 - <<'PY'
+          import subprocess as sp, re, time, xml.etree.ElementTree as et
+          def adb(*args):
+              return sp.check_output(['adb',*args],timeout=25)
+          def ui():
+              adb("shell","uiautomator","dump","/sdcard/state.xml")
+              state=adb("exec-out","cat","/sdcard/state.xml")
+              open("checks/latest.xml","wb").write(state)
+              return list(et.fromstring(state).iter("node"))
+          def tap(item):
+              x,y,r,b=map(int,re.findall(r'\d+',item.get('bounds')))
+              adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
+          def view(name):
+              time.sleep(1)
+              nodes=ui()
+              for node in nodes:
+                  if node.get("resource-id")=="android:id/button1" and node.get("text")=="OK":
+                      tap(node); nodes=ui(); break
+              open('checks/'+name+'.png','wb').write(adb("exec-out","screencap","-p"))
+              labels=[n.get("text") or n.get("content-desc") for n in nodes]
+              print(name,[label[:42] for label in labels if label][:18],flush=True)
+              assert any(n.get("package")=="moe.nb4a.debug" for n in nodes)
+              return nodes
+          view("previous")
+          screen="moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity"
+          adb("shell","am","start","-W","-n",screen,"-a","android.intent.action.VIEW","-d","socks://127.0.0.1:1088#UpgradeProbe")
+          dialog=view("import-probe")
+          assert any("UpgradeProbe" in n.get("text","") for n in dialog)
+          tap(next(n for n in dialog if n.get("resource-id")=="android:id/button1"))
+          time.sleep(2)
+          nodes=ui()
+          PY
+          adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-old.txt
+          adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/before.txt
+          adb shell am force-stop "$pkg"
+          adb logcat -c
+          adb install -r current/*-arm64-v8a.apk | tee checks/replace.txt
+          grep -F Success checks/replace.txt
+          adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/after.txt
+          grep -E 'versionName=2[.]3[.]0[[:space:]]*$' checks/after.txt
+          grep -F 'firstInstallTime=' checks/before.txt
+          diff <(grep -E 'userId=|firstInstallTime=' checks/before.txt) <(grep -E 'userId=|firstInstallTime=' checks/after.txt)
+          adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-new.txt
+          grep -F 'moe.nb4a.debug' checks/uid-new.txt
+          diff checks/uid-old.txt checks/uid-new.txt
+          echo 'Package upgrade and installation continuity verified.'
+          echo '### ARM64 installation' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Verified adb install -r, unchanged firstInstallTime and application UID.' >> "$GITHUB_STEP_SUMMARY"
+          cat checks/before.txt checks/after.txt >> "$GITHUB_STEP_SUMMARY"
+          adb shell am start -W -n "$screen" | tee checks/launch.txt
+          sleep 6
+          adb shell pidof "$pkg"
+          adb shell dumpsys gfxinfo "$pkg" reset > /dev/null
+          python3 - <<'PY'
+          import subprocess as sp, re, time, xml.etree.ElementTree as et
+          def adb(*args):
+              return sp.check_output(['adb',*args],timeout=25)
+          def ui():
+              adb("shell","uiautomator","dump","/sdcard/state.xml")
+              state=adb("exec-out","cat","/sdcard/state.xml")
+              open("checks/latest.xml","wb").write(state)
+              return list(et.fromstring(state).iter("node"))
+          def tap(item):
+              x,y,r,b=map(int,re.findall(r'\d+',item.get('bounds')))
+              adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
+          def view(name):
+              time.sleep(1)
+              nodes=ui()
+              for node in nodes:
+                  if node.get("resource-id")=="android:id/button1" and node.get("text")=="OK":
+                      tap(node); nodes=ui(); break
+              open('checks/'+name+'.png','wb').write(adb("exec-out","screencap","-p"))
+              labels=[n.get("text") or n.get("content-desc") for n in nodes]
+              print(name,[label[:42] for label in labels if label][:18],flush=True)
+              assert any(n.get("package")=="moe.nb4a.debug" for n in nodes)
+              return nodes
+          def pick(nodes,label):
+              return next((n for n in nodes if label in [n.get("text"),n.get("content-desc")] or n.get("resource-id","").endswith("/"+label)),None)
+          def step(nodes,label,name):
+              target=pick(nodes,label)
+              assert target is not None,(label,"missing")
+              tap(target)
+              return view(name)
+          def back():
+              adb("shell","input","keyevent","4")
+              time.sleep(1)
+              return ui()
+          def topInset(nodes):
+              # Each cached root must reserve the same safe area as the home toolbar.
+              entry=next(n for n in nodes if n.get("content-desc")=="All tools")
+              return int(re.findall(r'\d+',entry.get("bounds"))[1])
+          nodes=view("1-home")
+          add=pick(nodes,"Add Profile")
+          about=pick(nodes,"About NekoBox")
+          assert add is not None and about is not None
+          def edges(node):
+              return list(map(int,re.findall(r'\d+',node.get("bounds"))))
+          assert edges(add)[0] < edges(about)[0]
+          print("Home actions",edges(add),edges(about))
+          origin=topInset(nodes)
+          print("Home toolbar",origin)
+          assert pick(nodes,"Select node") is not None or pick(nodes,"Connect") is not None
+          for i,name in enumerate(["Nodes","Routes","Settings","Home"],2):
+              tab=next(n for n in nodes if n.get("content-desc")==name and n.get("clickable")=="true")
+              tap(tab)
+              nodes=view(str(i)+"-"+name)
+              print(name,"toolbar",topInset(nodes))
+              assert abs(topInset(nodes)-origin)<=8
+              if name=="Nodes": assert any("UpgradeProbe" in n.get("text","") for n in nodes),"Node missing after upgrade"
+              assert any(n.get("content-desc")==name and n.get("selected")=="true" for n in nodes),name
+              if name=="Nodes":
+                  action=pick(nodes,"node_menu")
+                  if action is not None:
+                      tap(action)
+                      options=view("13-node-menu")
+                      editor=step(options,"Edit","14-profile-editor")
+                      assert pick(editor,"Home") is None
+                      nodes=back()
+                  # Exercise the real node selection path.
+                  tap(next(n for n in nodes if n.get("text")=="UpgradeProbe"))
+                  time.sleep(1)
+                  nodes=ui()
+              if name=="Routes":
+                  assert pick(nodes,"01") is not None or pick(nodes,"Block QUIC") is not None
+                  def priorities(rows):
+                      return [n for n in rows if n.get("resource-id","").endswith("/axis_priority")]
+                  indexed=priorities(nodes)
+                  assert indexed and indexed[0].get("content-desc")=="Priority 1"
+                  # Check reorder from the accessible actions, then restore the original priority.
+                  def visible_rules(rows):
+                      return [n.get("text") for n in rows if n.get("resource-id","").endswith("/profile_name")]
+                  ordered=visible_rules(nodes)
+                  if len(ordered)>=2:
+                      action="More actions · "+ordered[0]
+                      commands=step(nodes,action,"48-rule-actions")
+                      nodes=step(commands,"Move down","49-rule-down")
+                      assert visible_rules(nodes)[:2]==ordered[:2][::-1]
+                      commands=step(nodes,action,"50-rule-actions")
+                      nodes=step(commands,"Move up","51-rule-restored")
+                      assert visible_rules(nodes)[:2]==ordered[:2]
+                  rule=step(nodes,"New rule","15-rule-editor")
+                  assert pick(rule,"Home") is None
+                  nodes=back()
+                  if pick(nodes,"Rule files") is not None:
+                      files=step(nodes,"Rule files","16-rule-files")
+                      nodes=back()
+              if name=="Settings":
+                  tap(next(n for n in nodes if n.get("text")=="App updates"))
+                  screen=view("8-update")
+                  assert any("Check for a new version" in n.get("text","") for n in screen)
+                  assert any("Release notes" in n.get("text","") for n in screen)
+                  tap(next(n for n in screen if n.get("text","").lower()=="check for updates"))
+                  for i in range(12):
+                      time.sleep(2)
+                      checked=ui()
+                      labels=[n.get("text","") for n in checked]
+                      if "No updates available" in labels or "Update interrupted" in labels: break
+                  checked=view("9-checked")
+                  labels=[n.get("text","") for n in checked]
+                  assert "No updates available" in labels,labels[:7]
+                  adb("shell","input","keyevent","4")
+                  time.sleep(2)
+                  nodes=ui()
+                  dns=pick(nodes,"DNS Settings")
+                  if dns is not None:
+                      tap(dns)
+                      nodes=view("17-dns")
+          assert pick(nodes,"Connect") is not None
+          tap(next(n for n in nodes if n.get("content-desc")=="Add Profile"))
+          choices=view("6-import")
+          assert any("Scan QR" in n.get("text","") for n in choices)
+          adb("shell","input","keyevent","4")
+          time.sleep(1)
+          current=step(ui(),"Nodes","18-selected")
+          groups=step(current,"Groups","19-groups")
+          if pick(groups,"New group") is not None:
+              group=step(groups,"New group","20-group-editor")
+              groups=back()
+          if pick(groups,"Home") is None:
+              groups=back()
+          home=step(groups,"Home","21-current")
+          drawer=step(home,"All tools","22-drawer")
+          tools=step(drawer,"Tools","23-network")
+          if pick(tools,"stunTest") is not None:
+              stun=step(tools,"stunTest","24-diagnostics")
+              tools=back()
+          backup=step(tools,"Backup","25-backup")
+          drawer=step(backup,"All tools","26-drawer")
+          logs=step(drawer,"Logs","27-logs")
+          home=step(logs,"Home","28-connection")
+          tap(next(n for n in home if n.get("content-desc")=="About NekoBox"))
+          about=view("7-about")
+          title=next((n for n in about if n.get("text")=="Check for release version updates"),None)
+          assert title is not None, "Missing About update action"
+          tap(title)
+          time.sleep(4)
+          auto=view("10-about-update")
+          assert any("Installed version 2.3.0" in n.get("text","") for n in auto)
+          adb("shell","wm","size","900x1500")
+          adb("shell","settings","put","system","font_scale","1.3")
+          time.sleep(3)
+          large=view("11-large-type")
+          assert any("Check for updates" in n.get("text","") for n in large)
+          adb("shell","settings","put","system","font_scale","1.0")
+          adb("shell","wm","size","2000x1400")
+          time.sleep(3)
+          tablet=view("12-tablet")
+          assert any("Release notes" in n.get("text","") for n in tablet)
+          adb("shell","wm","size","reset")
+          nodes=back()
+          adb("shell","am","force-stop","moe.nb4a.debug")
+          adb("shell","settings","put","global","animator_duration_scale","0")
+          adb("shell","cmd","uimode","night","yes")
+          adb("shell","wm","density","400")
+          adb("shell","wm","size","938x1700")
+          adb("shell","settings","put","system","font_scale","2.0")
+          adb("shell","am","start","-W","-n","moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity")
+          time.sleep(3)
+          compact=view("29-compact")
+          assert any(n.get("content-desc")=="Connect" for n in compact)
+          adb("shell","settings","put","system","font_scale","1.0")
+          adb("shell","wm","size","1750x938")
+          time.sleep(3)
+          landscape=view("30-horizontal")
+          assert pick(landscape,"Settings") is not None
+          assert pick(landscape,"Search nodes or protocols") is not None or pick(landscape,"Current group") is not None
+          adb("shell","wm","size","2000x2560")
+          time.sleep(2)
+          portrait=view("31-portrait")
+          assert pick(portrait,"Home") is not None
+          adb("shell","wm","size","2850x2000")
+          time.sleep(2)
+          wide=view("32-wide")
+          assert pick(wide,"Connect") is not None
+          adb("shell","wm","size","reset")
+          adb("shell","wm","density","reset")
+          time.sleep(2)
+          normal=view("33-standard")
+          settings=step(normal,"Settings","34-service")
+          proxy=[]
+          mode=pick(settings,"Service Mode")
+          if mode is None:
+              adb("shell","input","swipe","540","800","540","1350","360")
+              time.sleep(1)
+              settings=ui()
+              mode=pick(settings,"Service Mode")
+          if mode is not None:
+              modes=step(settings,"Service Mode","35-modes")
+              if pick(modes,"Proxy only") is not None:
+                  proxy=step(modes,"Proxy only","36-proxy")
+                  if pick(proxy,"Proxy only") is not None:
+                      off=step(proxy,"Home","37-disconnected")
+                      tap(pick(off,"Connect"))
+                      time.sleep(5)
+                      on=view("38-running")
+                      if pick(on,"Disconnect") is not None:
+                          stop=step(on,"Disconnect","39-stopped")
+                          assert pick(stop,"Connect") is not None
+          adb("shell","am","force-stop","moe.nb4a.debug")
+          print(adb("shell","cmd","locale","set-app-locales","moe.nb4a.debug","--user","0","--locales","zh-CN"))
+          adb("shell","am","start","-W","-n","moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity")
+          time.sleep(3)
+          home=view("40-home-cn")
+          if pick(home,"连接") is not None and pick(proxy,"Proxy only") is not None:
+              tap(pick(home,"连接"))
+              time.sleep(4)
+              active=view("44-on-cn")
+              if pick(active,"断开连接") is not None:
+                  tap(pick(active,"断开连接"))
+                  time.sleep(2)
+                  home=ui()
+          for i,name in enumerate(["节点","分流","设置"],41):
+              tab=next((n for n in home if n.get("content-desc")==name and n.get("clickable")=="true"),None)
+              if tab is None: break
+              tap(tab)
+              home=view(str(i)+"-cn")
+          if pick(home,"应用更新") is not None:
+              update=step(home,"应用更新","45-update-cn")
+              assert pick(update,"检查更新") is not None
+              home=back()
+          if pick(home,"首页") is not None:
+              home=step(home,"首页","46-return-cn")
+              about=step(home,"关于 NekoBox","47-about-cn")
+          PY
+          adb shell pidof "$pkg"
+          adb shell dumpsys gfxinfo "$pkg" > checks/gfx.txt
+          # Only the throwaway emulator's synthetic data is cleared, after recording upgrade evidence.
+          [[ "$(adb get-serialno)" == emulator-* ]]
+          adb emu avd name | grep -F obsidian
+          adb shell pm clear "$pkg" | grep -F Success
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          adb shell cmd locale set-app-locales "$pkg" --user 0 --locales en-US
+          adb shell am start -W -n "$screen"
+          sleep 5
+          python3 - <<'PY'
+          import re,time,subprocess as sp,xml.etree.ElementTree as et
+          def adb(*args): return sp.check_output(["adb",*args],timeout=30)
+          def screen(name):
+              adb("shell","uiautomator","dump","/sdcard/empty.xml")
+              xml=adb("exec-out","cat","/sdcard/empty.xml")
+              open("checks/"+name+".xml","wb").write(xml)
+              open("checks/"+name+".png","wb").write(adb("exec-out","screencap","-p"))
+              return list(et.fromstring(xml).iter("node"))
+          def tap(item):
+              l,t,r,b=map(int,re.findall(r'\d+',item.get("bounds")))
+              adb("shell","input","tap",str((l+r)//2),str((t+b)//2))
+              time.sleep(1)
+          rows=screen("52-first-launch")
+          for n in rows:
+              if n.get("resource-id")=="android:id/button1" and n.get("text")=="OK":
+                  tap(n)
+                  rows=screen("53-empty")
+                  break
+          target=next(n for n in rows if n.get("content-desc")=="Import nodes")
+          tap(target)
+          sheet=screen("54-import")
+          assert any("Scan QR" in n.get("text","") for n in sheet)
+          print("Empty library imports from the connection dial",flush=True)
+          # End-to-end field editing with synthetic, local-only test nodes.
+          adb("shell","input","keyevent","4")
+          time.sleep(1)
+          def snapshot():
+              adb("shell","uiautomator","dump","/sdcard/editor.xml")
+              data=adb("exec-out","cat","/sdcard/editor.xml")
+              open("checks/last-editor.xml","wb").write(data)
+              return list(et.fromstring(data).iter("node"))
+          def find(rows,label):
+              return next((n for n in rows if label in (n.get("content-desc"),n.get("text"))),None)
+          def button(rows,label):
+              row=find(rows,label)
+              assert row is not None,(label,[n.get('text') for n in rows if n.get('text')][:16])
+              tap(row)
+          def goto(label):
+              for _ in range(6):
+                  rows=snapshot()
+                  if find(rows,label) is not None:return rows
+                  adb("shell","input","swipe","560","1750","560","910","350")
+                  time.sleep(.5)
+              raise AssertionError("Missing field "+label)
+          def add(url,label):
+              import shlex
+              adb("shell","am start -W -n moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity -a android.intent.action.VIEW -d "+shlex.quote(url))
+              rows=snapshot()
+              assert any(label in n.get('text','') for n in rows)
+              tap(next(n for n in rows if n.get("resource-id")=="android:id/button1"))
+              time.sleep(1)
+          def edit(label,name):
+              rows=snapshot()
+              tab=next(n for n in rows if n.get("content-desc")=="Nodes" and n.get("clickable")=="true")
+              if tab.get("selected")!="true":
+                  tap(tab)
+                  rows=snapshot()
+              def center(n):
+                  x,y,r,b=map(int,re.findall(r'\d+',n.get("bounds")))
+                  return (y+b)//2
+              node=find(rows,label)
+              assert node is not None,label
+              menu=min((n for n in rows if n.get("resource-id","").endswith("/node_menu")),key=lambda n:abs(center(n)-center(node)))
+              tap(menu)
+              button(snapshot(),"Edit")
+              details=screen(name)
+              assert find(details,label) is not None
+              return details
+          add("tsubasa://example-only@127.0.0.1:31472?transport=udp&obfs=none#TsubasaProbe","TsubasaProbe")
+          rows=edit("TsubasaProbe","55-tsubasa")
+          assert all(find(rows,label) is not None for label in ["127.0.0.1","31472","Password"])
+          assert not any('example-only' in n.get("text","") for n in rows)
+          button(rows,"Remote Port")
+          form=screen("56-port")
+          inp=next(n for n in form if n.get("class")=="android.widget.EditText")
+          tap(inp)
+          adb("shell","input keyevent KEYCODE_MOVE_END; input keyevent 67 67 67 67 67; input text 65536")
+          tap(next(n for n in snapshot() if n.get("resource-id")=="android:id/button1"))
+          error=screen("57-invalid")
+          assert any("65535" in n.get("text","") for n in error)
+          adb("shell","input keyevent KEYCODE_MOVE_END; input keyevent 67 67 67 67 67; input text 31600")
+          tap(next(n for n in snapshot() if n.get("resource-id")=="android:id/button1"))
+          rows=goto("none")
+          button(rows,"Obfs")
+          button(snapshot(),"tls")
+          button(goto("Forward error correction (FEC)"),"Forward error correction (FEC)")
+          button(snapshot(),"false")
+          button(snapshot(),"Apply")
+          time.sleep(1)
+          rows=edit("TsubasaProbe","58-tsubasa-saved")
+          assert find(rows,"31600") is not None
+          assert find(goto("tls"),"Obfs") is not None
+          assert find(goto("false"),"Forward error correction (FEC)") is not None
+          adb("shell","input","keyevent","4")
+          time.sleep(1)
+          print("Tsubasa port validation, masked password and saved edits verified",flush=True)
+          endpoint="vless://00112233-4455-4677-8899-aabbccddeeff@127.0.0.1:443?type=xhttp&mode=packet-up&path=%2Fprobe&sni=test.invalid&security="
+          add(endpoint+"tls&alpn=h2#TLSProbe","TLSProbe")
+          rows=edit("TLSProbe","59-xhttp")
+          assert find(rows,"UUID") is not None and find(rows,"443") is not None
+          assert not any("00112233" in n.get("text","") for n in rows)
+          assert find(goto("packet-up"),"XHTTP mode") is not None
+          screen("60-transport")
+          button(goto("packet-up"),"XHTTP mode")
+          button(snapshot(),"stream-up")
+          button(snapshot(),"Apply")
+          time.sleep(1)
+          edit("TLSProbe","64-xhttp-reopen")
+          assert find(goto("stream-up"),"XHTTP mode") is not None
+          assert find(goto("h2"),"ALPN") is not None
+          screen("61-tls")
+          adb("shell","input","keyevent","4")
+          time.sleep(1)
+          add(endpoint+"reality&pbk=offline-test-key&sid=00ff#RealProbe","RealProbe")
+          rows=edit("RealProbe","62-reality")
+          assert find(goto("offline-test-key"),"REALITY public key") is not None
+          assert find(goto("00ff"),"Short ID") is not None
+          screen("63-reality-fields")
+          assert find(goto("Edit raw configuration"),"Edit raw configuration") is not None
+          print("VLESS XHTTP TLS, REALITY and advanced raw config verified",flush=True)
+          PY
+          grep -E 'Janky frames|Total frames|percentile:' checks/gfx.txt || true
+          if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
+          echo 'UI PASS: toolbar order, Tsubasa port validation and saved edits, masked fields, XHTTP TLS and REALITY, saved node retained, tabs, release notes, manual online check, import and About verified on phone, larger text and tablet layouts.' | tee checks/runtime.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARM64-upgrade-check
+          retention-days: 5
+          path: checks/
+          if-no-files-found: ignore
+  compare:
+    needs: upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoBox-Obsidian-Fixed-Signature
+          path: current
       - uses: actions/download-artifact@v4
         with:
           name: NekoBox-Obsidian-Fixed-Signature
@@ -42,9 +576,9 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
-      - name: Exercise synthetic list, traffic accounting and all TUN stacks on the ARM64 APK
+      - name: Upgrade ARM64 v2.2.3 to v2.3.0 and check manual updates
         env:
-          BENCHMARK: ${{ inputs.benchmark }}
+          BENCHMARK: "true"
         run: |
           set -euo pipefail
           mkdir checks
@@ -100,6 +634,8 @@ jobs:
               shell(tap(target))
               time.sleep(1)
               return ui()
+          def capture(name,text):
+              pathlib.Path("checks/"+name+"-"+phase+".txt").write_text(text)
           tabs=["Nodes","Routes","Settings","Home"]
           nodes=ui()
           if find(nodes,"OK") is not None:
@@ -121,32 +657,280 @@ jobs:
               assert find(proxy,"Proxy only") is not None
               go("Home")
           import bench_android as bench
-          print("Verifying off-screen payload",flush=True)
+          bench.cold(phase)
+          # Symmetric cold process start with the same stored profile and service mode.
+          shell("am force-stop "+pkg)
+          shell("am start -W -n "+pkg+"/io.nekohasekai.sagernet.ui.MainActivity")
+          time.sleep(5)
+          for tab in tabs:
+              nodes=go(tab)
+              assert any(n.get('content-desc')==tab and n.get('selected')=='true' for n in nodes),tab
+          assert find(nodes,"Connect") is not None
+          assert any("UpgradeProbe" in n.get("text","") or "UpgradeProbe" in n.get("content-desc","") for n in nodes)
+          capture("actions",str(actions))
+          capture("renderer",shell("dumpsys SurfaceFlinger | grep -E 'GLES:|RenderEngine|SwiftShader' | head -12; wm size; wm density; getprop ro.dalvik.vm.native.bridge"))
+          reset="dumpsys gfxinfo "+pkg+" reset"
+          dump="dumpsys gfxinfo "+pkg+" framestats"
+          for trial in range(3):
+              shell(reset)
+              shell("; ".join(actions[k]+"; sleep 0.75" for k in tabs*3))
+              time.sleep(1)
+              info=shell(dump)
+              capture("perf"+str(trial),info)
+              print(phase,trial,re.findall(r'^(?:Total frames|Janky frames|Number Slow|95th percentile).*',info,re.M)[:8],flush=True)
+              assert int(re.search(r"Total frames rendered: (\d+)",info)[1])>=12
+              assert any(n.get('content-desc')=="Home" and n.get('selected')=='true' for n in ui())
+          shell(reset)
+          time.sleep(8)
+          capture("static",shell(dump))
           shell(tap(find(ui(),"Connect")))
           time.sleep(6)
-          assert find(ui(),"Disconnect") is not None
-          try:
-              bench.active(phase)
-              press(ui(),"Disconnect")
-              time.sleep(2)
-              bench.check_totals(phase)
-          except Exception:
-              import traceback
-              traceback.print_exc()
-          print("Verifying list",flush=True)
-          try:
-              bench.scroll(phase)
-          except Exception:
-              import traceback
-              traceback.print_exc()
-              bench.start()
+          running=ui()
+          assert find(running,"Disconnect") is not None
+          def cpu():
+              return shell("getconf CLK_TCK || true; for name in moe.nb4a.debug moe.nb4a.debug:bg; do for pid in $(pidof $name); do echo $name; cat /proc/$pid/stat 2>/dev/null || true; done; done; dumpsys cpuinfo | grep -F moe.nb4a.debug || true")
+          shell(reset)
+          start=cpu()
+          time.sleep(20)
+          capture("idle",shell(dump))
+          capture("cpu",start+"\nAfter 20s\n"+cpu())
+          bench.active(phase)
+          home=press(ui(),"Disconnect")
+          assert find(home,"Connect") is not None
+          time.sleep(3)
+          bench.check_totals(phase)
+          bench.scroll(phase)
+          # Scale the pixel count while keeping dp and tap targets constant.
+          w,h=map(int,re.findall(r'(\d+)x(\d+)',shell("wm size"))[-1])
+          dpi=int(re.findall(r'density:\s*(\d+)',shell("wm density"))[-1])
+          def restart():
+              shell("am force-stop "+pkg)
+              shell("am start -W -n "+pkg+"/io.nekohasekai.sagernet.ui.MainActivity")
               time.sleep(4)
+              return ui()
+          try:
+              shell("wm size %dx%d; wm density %d"%(round(w*2/3),round(h*2/3),round(dpi*2/3)))
+              time.sleep(2)
+              nodes=restart()
+              actions={label:tap(next(n for n in nodes if n.get('content-desc')==label and n.get('clickable')=='true')) for label in tabs}
+              capture("scaled",shell("wm size; wm density")+str(actions))
+              for tab in tabs:
+                  nodes=go(tab)
+                  assert any(n.get('content-desc')==tab and n.get('selected')=='true' for n in nodes),tab
+              for trial in range(2):
+                  shell(reset)
+                  shell("; ".join(actions[k]+"; sleep 0.75" for k in tabs*3))
+                  time.sleep(1)
+                  info=shell(dump)
+                  capture("small"+str(trial),info)
+                  print(phase,"scaled",trial,re.findall(r'^(?:Total frames|Janky frames|Number Slow|95th percentile).*',info,re.M)[:8],flush=True)
+                  assert int(re.search(r"Total frames rendered: (\d+)",info)[1])>=12
+                  assert any(n.get('content-desc')=="Home" and n.get('selected')=='true' for n in ui())
+          finally:
+              shell("wm size reset; wm density reset")
+              time.sleep(2)
+              restart()
+          print("Matched navigation and idle capture complete",phase,flush=True)
           PY
-          adb install prior/*-arm64-v8a.apk
           adb root
           adb wait-for-device
-          adb shell cmd package compile -f -m verify "$pkg"
-          adb shell pm art clear-app-profiles "$pkg" || true
+          adb install prior/*-arm64-v8a.apk
+          adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+          adb shell am start -W -n "$screen"
+          sleep 5
+          python3 - <<'PY'
+          import subprocess as sp, re, time, xml.etree.ElementTree as et
+          def adb(*args):
+              return sp.check_output(['adb',*args],timeout=25)
+          def ui():
+              adb("shell","uiautomator","dump","/sdcard/state.xml")
+              state=adb("exec-out","cat","/sdcard/state.xml")
+              open("checks/latest.xml","wb").write(state)
+              return list(et.fromstring(state).iter("node"))
+          def tap(item):
+              x,y,r,b=map(int,re.findall(r'\d+',item.get('bounds')))
+              adb('shell','input','tap',str((x+r)//2),str((y+b)//2))
+          def view(name):
+              time.sleep(1)
+              nodes=ui()
+              for node in nodes:
+                  if node.get("resource-id")=="android:id/button1" and node.get("text")=="OK":
+                      tap(node); nodes=ui(); break
+              open('checks/'+name+'.png','wb').write(adb("exec-out","screencap","-p"))
+              labels=[n.get("text") or n.get("content-desc") for n in nodes]
+              print(name,[label[:42] for label in labels if label][:18],flush=True)
+              assert any(n.get("package")=="moe.nb4a.debug" for n in nodes)
+              return nodes
+          view("previous")
+          screen="moe.nb4a.debug/io.nekohasekai.sagernet.ui.MainActivity"
+          adb("shell","am","start","-W","-n",screen,"-a","android.intent.action.VIEW","-d","socks://127.0.0.1:1088#UpgradeProbe")
+          dialog=view("import-probe")
+          assert any("UpgradeProbe" in n.get("text","") for n in dialog)
+          tap(next(n for n in dialog if n.get("resource-id")=="android:id/button1"))
+          time.sleep(2)
+          nodes=ui()
+          PY
+          python3 perf.py before
+          adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-old.txt
+          adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/before.txt
+          adb shell am force-stop "$pkg"
+          adb logcat -c
+          adb install -r current/*-arm64-v8a.apk | tee checks/replace.txt
+          grep -F Success checks/replace.txt
+          adb shell dumpsys package "$pkg" | grep -E 'version(Code|Name)|firstInstallTime=|userId=' | tee checks/after.txt
+          grep -E 'versionName=2[.]3[.]0[[:space:]]*$' checks/after.txt
+          grep -F 'firstInstallTime=' checks/before.txt
+          diff <(grep -E 'userId=|firstInstallTime=' checks/before.txt) <(grep -E 'userId=|firstInstallTime=' checks/after.txt)
+          adb shell pm list packages -U moe.nb4a.debug | tee checks/uid-new.txt
+          grep -F 'moe.nb4a.debug' checks/uid-new.txt
+          diff checks/uid-old.txt checks/uid-new.txt
+          echo 'Package upgrade and installation continuity verified.'
+          echo '### ARM64 installation' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Verified adb install -r, unchanged firstInstallTime and application UID.' >> "$GITHUB_STEP_SUMMARY"
+          cat checks/before.txt checks/after.txt >> "$GITHUB_STEP_SUMMARY"
+          adb shell am start -W -n "$screen" | tee checks/launch.txt
+          sleep 6
+          if [[ "$BENCHMARK" == true ]]; then
+          python3 perf.py after
+          diff checks/actions-before.txt checks/actions-after.txt
+          diff checks/scaled-before.txt checks/scaled-after.txt
+          python3 - <<'PY' | tee checks/comparison.txt >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          import re
+          print("### Matched warm navigation on a single emulator\n")
+          print("| Profile | Build | Frames | Janky | Slow UI | Slow draw submission |")
+          print("|---|---|---:|---:|---:|---:|")
+          for prefix,count in (("perf",3),("list",3),("small",2),("static",1),("idle",1)):
+              for phase in ("before","after"):
+                  samples=[Path("checks/"+prefix+(str(i) if count>1 else "")+"-"+phase+".txt").read_text() for i in range(count)]
+                  def total(key):
+                      return sum(int(re.search("^"+key+r":\s*(\d+)",s,re.M)[1]) for s in samples)
+                  print("|",prefix,"|",phase,"|",total("Total frames rendered"),"|",total("Janky frames"),"|",total("Number Slow UI thread"),"|",total("Number Slow issue draw commands"),"|")
+          print("\nSame stored profile and tap coordinates at each resolution. Counts overlap. Static is 8 s disconnected. Idle is 20 s connected without payload. Emulator timing does not establish physical battery use.")
+          PY
+          fi
+          if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARM64-comparison
+          path: checks/
+          if-no-files-found: error
+  vpn:
+    needs: upgrade
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: NekoBox-Obsidian-Fixed-Signature
+          path: current
+      - name: Prepare disposable emulator
+        run: |
+          set -euo pipefail
+          sdk="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f -print -quit)"
+          test -x "$sdk"
+          export PATH="$(dirname "$sdk"):$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          impl='system-images;android-36;google_apis;x86_64'
+          "$sdk" --sdk_root="$ANDROID_HOME" "$impl" "emulator" "platform-tools" > /tmp/sdk.log 2>&1 || { tail -c 1500 /tmp/sdk.log; exit 1; }
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/virtual-devices"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          avdmanager create avd -n obsidian -k "$impl" --device pixel_4 --path "$ANDROID_AVD_HOME/obsidian.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/obsidian.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
+          sudo chown "$(id -un)" /dev/kvm
+      - name: Check all three Android VPN stacks
+        env:
+          BENCHMARK: "true"
+        run: |
+          set -euo pipefail
+          mkdir checks
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          emulator -list-avds | grep -Fx obsidian
+          emulator -accel-check
+          df -h /home
+          adb version
+          adb start-server
+          emulator -avd obsidian -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -camera-back none -memory 3072 -cores 2 -partition-size 2048 > /tmp/emulator.log 2>&1 &
+          pid=$!
+          trap 'tail -n 30 /tmp/emulator.log; timeout 6 adb logcat -b crash -d > checks/crash.txt 2>/dev/null || true; tail -n 50 checks/crash.txt; timeout 5 adb emu kill || true' EXIT
+          sleep 5
+          adb devices
+          kill -0 "$pid"
+          grep -Ei 'Error|FATAL|WARN|Acceleration' /tmp/emulator.log | tail -n 16 || true
+          for i in {1..100}; do
+            kill -0 "$pid"
+            if [[ "$(timeout 4 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
+            if (( i % 8 == 0 )); then adb devices; tail -n 3 /tmp/emulator.log; fi
+            sleep 2
+          done
+          adb shell getprop ro.product.cpu.abilist | tee checks/abi.txt
+          grep -q arm64-v8a checks/abi.txt
+          adb shell input keyevent 82
+          adb shell cat /proc/cpuinfo | head -n 24 || true
+          sleep 5
+          pkg=moe.nb4a.debug
+          screen="$pkg/io.nekohasekai.sagernet.ui.MainActivity"
+          cat > perf.py <<'PY'
+          import subprocess as sp, time, re, sys, pathlib, xml.etree.ElementTree as ET
+          phase=sys.argv[1]
+          pkg="moe.nb4a.debug"
+          def shell(command):
+              return sp.check_output(["adb","shell",command],text=True,timeout=45)
+          def ui():
+              for attempt in range(3):
+                  shell("uiautomator dump /sdcard/perf.xml")
+                  xml=shell("cat /sdcard/perf.xml")
+                  if "<hierarchy" in xml:
+                      return list(ET.fromstring(xml).iter("node"))
+                  time.sleep(.5)
+              raise RuntimeError("No UI tree")
+          def find(nodes,label):
+              return next((n for n in nodes if label in (n.get("content-desc"),n.get("text"))),None)
+          def tap(n):
+              x,y,r,b=map(int,re.findall(r'\d+',n.get('bounds')))
+              return "input tap %d %d"%((x+r)//2,(y+b)//2)
+          def press(nodes,label):
+              target=find(nodes,label)
+              assert target is not None,(phase,label,[(n.get('text'),n.get('content-desc')) for n in nodes][-25:])
+              shell(tap(target))
+              time.sleep(1)
+              return ui()
+          def capture(name,text):
+              pathlib.Path("checks/"+name+"-"+phase+".txt").write_text(text)
+          tabs=["Nodes","Routes","Settings","Home"]
+          nodes=ui()
+          if find(nodes,"OK") is not None:
+              nodes=press(nodes,"OK")
+          actions={label:tap(next(n for n in nodes if n.get('content-desc')==label and n.get('clickable')=='true')) for label in tabs}
+          def go(tab):
+              shell(actions[tab])
+              time.sleep(1)
+              return ui()
+          if phase=="before":
+              nodes=press(go("Nodes"),"UpgradeProbe")
+              settings=go("Settings")
+              if find(settings,"Service Mode") is None:
+                  shell("input swipe 540 800 540 1350 360")
+                  time.sleep(1)
+                  settings=ui()
+              modes=press(settings,"Service Mode")
+              proxy=press(modes,"Proxy only")
+              assert find(proxy,"Proxy only") is not None
+              go("Home")
+          import bench_android as bench
+          PY
+          adb root
+          adb wait-for-device
+          adb install current/*-arm64-v8a.apk
           adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
           adb shell am start -W -n "$screen"
           sleep 5
@@ -227,12 +1011,13 @@ jobs:
                   # Only the emulator's unprivileged shell sends synthetic TEST-NET packets.
                   begin=b.cpu()
                   tick=time.monotonic()
-                  result=shell(r"""for i in 1 2 3; do printf 'GET / HTTP/1.0\r\nHost: 192.0.2.42:18080\r\n\r\n' | toybox nc -w 4 192.0.2.42 18080 | wc -c; done""")
+                  result=shell(r"""for i in 1 2 3; do { printf 'GET / HTTP/1.0\r\nHost: 192.0.2.42:18080\r\n\r\n'; sleep 1; } | toybox nc -w 4 192.0.2.42 18080 | wc -c; done""")
                   elapsed=time.monotonic()-tick
                   end=b.cpu()
                   data.append(dict(stack=stack,count=srv.count,sizes=result,elapsed=elapsed,background_ticks=end[pkg+':bg']-begin[pkg+':bg']))
                   print(data[-1],flush=True)
                   save('tuns',json.dumps(data))
+                  assert result.split()==['262144']*3 and srv.count==3,(stack,result,srv.count)
               finally:
                   adb("reverse","--remove","tcp:1088")
                   srv.shutdown()
@@ -249,8 +1034,9 @@ jobs:
           time.sleep(4)
 
           PY
+          if adb logcat -b crash -d | grep -F "$pkg"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dry-bench
-          path: checks/*.txt
+          name: ARM64-vpn
+          path: checks/
