@@ -52,7 +52,7 @@ jobs:
       - name: Build and validate ARM64 Yamabiko
         run: |
           # Keep the package identity stable and advance the Android version on each run.
-          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.2.3/" nb4a.properties
+          sed -i "s/^VERSION_CODE=.*/VERSION_CODE=$((48 + GITHUB_RUN_NUMBER))/;s/^VERSION_NAME=.*/VERSION_NAME=2.3.0/" nb4a.properties
           bash yamabiko.sh
       - name: Build pinned Xray for Android ARM64
         run: |
@@ -112,8 +112,9 @@ jobs:
           }
           GO
           go build -o origin origin.go
-          python3 - <<'PY'
+          PYTHONPATH="$GITHUB_WORKSPACE" python3 - <<'PY'
           import json,subprocess as sp,time,pathlib,sys
+          import measure
           from contextlib import ExitStack
           # Xray ships a root bundle. Trust the disposable CA only in this test copy.
           test=json.loads(pathlib.Path('client-tls-auto.json').read_text())
@@ -127,6 +128,7 @@ jobs:
               proc=sp.Popen(args)
               stack.callback(proc.wait)
               stack.callback(proc.terminate)
+              return proc
           secret=open('keys').readline().split()[-1]
           for sec in ('tls','reality'):
               with ExitStack() as stack:
@@ -142,11 +144,16 @@ jobs:
                   pathlib.Path('server.json').write_text(json.dumps({'inbounds':[inbound],'outbounds':[direct]}))
                   client='local-tls-auto.json' if sec=='tls' else 'client-reality-auto.json'
                   for file in ['server.json',client]:
-                      start(stack,['./xray','run','-config',file])
+                      child=start(stack,['./xray','run','-config',file])
                   time.sleep(2)
                   result=sp.check_output(['curl','--noproxy','','--socks5-hostname','127.0.0.1:19080','-fsS','--max-time','20','http://127.0.0.1:19280/'])
                   assert result==b'xhttp-ok'
                   print('XHTTP loopback passed',sec,flush=True)
+                  if sec=='tls':
+                      child.terminate()
+                      child.wait(timeout=6)
+                      (root/'sample.bin').write_bytes(b'a'*262144)
+                      measure.test("Xray XHTTP TLS",['./xray','run','-config',client],19080,'http://127.0.0.1:19280/sample.bin',b'aaa')
           pathlib.Path('xhttp-ok').touch()
           PY
           test -s client-reality-auto.json
@@ -178,6 +185,13 @@ jobs:
           ./run init action gradle
           ./gradlew app:testOssReleaseUnitTest app:assembleOssRelease --max-workers=2
           test -s app/build/outputs/mapping/ossRelease/mapping.txt
+          python3 - <<'PY'
+          import pathlib,xml.etree.ElementTree as ET,os
+          suites=[ET.parse(x).getroot() for x in pathlib.Path('app/build/test-results/testOssReleaseUnitTest').glob('TEST-*.xml')]
+          total=sum(int(x.get('tests')) for x in suites)
+          assert total>0 and all(int(x.get('errors'))+int(x.get('failures'))==0 for x in suites)
+          print(f'Passed unit tests ({total} total, {sum(int(x.get("skipped",0)) for x in suites)} skipped)',file=open(os.environ['GITHUB_STEP_SUMMARY'],'a'))
+          PY
           # Transport signature only. The stable private key never enters Actions.
           tools="$ANDROID_HOME/build-tools/35.0.1"
           keytool -genkeypair -keystore "$RUNNER_TEMP/transport.p12" -storepass ephemeral -alias transport -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI transport"
@@ -185,7 +199,7 @@ jobs:
           for abi in arm64-v8a; do
             unsigned=$(find app/build/outputs/apk/oss/release -name "*$abi*.apk" -print -quit)
             "$tools/aapt" dump badging "$unsigned" > "$RUNNER_TEMP/badging"
-            grep -F "versionName='2.2.3'" "$RUNNER_TEMP/badging"
+            grep -F "versionName='2.3.0'" "$RUNNER_TEMP/badging"
             grep -F "package: name='moe.nb4a.debug'" "$RUNNER_TEMP/badging"
             if grep -q 'application-debuggable' "$RUNNER_TEMP/badging"; then exit 1; fi
             unzip -Z1 "$unsigned" | grep -Fx "assets/dexopt/baseline.prof"
