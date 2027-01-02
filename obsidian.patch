@@ -3471,7 +3471,7 @@ index 0000000..a57fc8e
 +    }
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
-index bc05b22..6a705ec 100644
+index bc05b22..3350a55 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/AboutFragment.kt
 @@ -10,7 +10,6 @@ import android.os.PowerManager
@@ -3564,7 +3564,7 @@ index bc05b22..6a705ec 100644
 -                                .subText(Libcore.versionBox())
 -                                .setOnClickAction { }
 +                                .text(getString(R.string.version_x, "sing-box + Xray"))
-+                                .subText(run { io.nekohasekai.sagernet.SagerNet.application.ensureCore(); Libcore.versionBox() } + "\nXray 26.12.31\nYamabiko 314.72")
++                                .subText(run { io.nekohasekai.sagernet.SagerNet.application.ensureCore(); Libcore.versionBox() } + "\nXray 26.12.31\nYamabiko 314.75")
                                  .build())
                          .addItem(
                              MaterialAboutActionItem.Builder()
