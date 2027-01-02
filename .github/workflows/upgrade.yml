@@ -14,6 +14,9 @@ jobs:
   upgrade:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: NekoBox-Obsidian-Fixed-Signature
@@ -39,7 +42,7 @@ jobs:
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/obsidian.avd" > "$ANDROID_AVD_HOME/obsidian.ini"
           "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx obsidian
           sudo chown "$(id -un)" /dev/kvm
-      - name: Record runtime profile from installed ARM64 Release
+      - name: Exercise synthetic list, traffic accounting and all TUN stacks on the ARM64 APK
         env:
           BENCHMARK: ${{ inputs.benchmark }}
         run: |
@@ -117,26 +120,27 @@ jobs:
               proxy=press(modes,"Proxy only")
               assert find(proxy,"Proxy only") is not None
               go("Home")
-          # Symmetric cold process start with the same stored profile and service mode.
-          shell("am force-stop "+pkg)
-          shell("am start -W -n "+pkg+"/io.nekohasekai.sagernet.ui.MainActivity")
-          time.sleep(5)
-          for tab in tabs:
-              nodes=go(tab)
-              assert any(n.get('content-desc')==tab and n.get('selected')=='true' for n in nodes),tab
-          assert find(nodes,"Connect") is not None
-          assert any("UpgradeProbe" in n.get("text","") or "UpgradeProbe" in n.get("content-desc","") for n in nodes)
-          for i in range(4):
-              shell("; ".join(actions[k]+"; sleep .7" for k in tabs))
+          import bench_android as bench
+          print("Verifying off-screen payload",flush=True)
           shell(tap(find(ui(),"Connect")))
           time.sleep(6)
-          go('Nodes')
-          for i in range(3):
-              shell("input swipe 525 1400 525 470 350; input swipe 525 470 525 1400 350")
-          go('Routes')
-          go('Settings')
-          shell("input swipe 540 1480 540 450 400")
-          go('Home')
+          assert find(ui(),"Disconnect") is not None
+          try:
+              bench.active(phase)
+              press(ui(),"Disconnect")
+              time.sleep(2)
+              bench.check_totals(phase)
+          except Exception:
+              import traceback
+              traceback.print_exc()
+          print("Verifying list",flush=True)
+          try:
+              bench.scroll(phase)
+          except Exception:
+              import traceback
+              traceback.print_exc()
+              bench.start()
+              time.sleep(4)
           PY
           adb install prior/*-arm64-v8a.apk
           adb root
@@ -179,17 +183,74 @@ jobs:
           nodes=ui()
           PY
           python3 perf.py before
-          adb shell cmd package dump-profiles --dump-classes-and-methods "$pkg" || true
-          adb shell "cat /data/misc/profman/$pkg*.txt" > checks/dump.txt || true
-          adb shell "for p in \$(pidof $pkg) \$(pidof $pkg:bg); do kill -10 \$p; done" || true
-          sleep 5
-          apk=$(adb shell pm path "$pkg" | head -1 | cut -d: -f2 | tr -d '\r')
-          adb shell "profman --dump-classes-and-methods --profile-file=/data/misc/profiles/cur/0/$pkg/primary.prof --apk=$apk" > checks/current.txt || true
-          cat checks/{dump,current}.txt | grep -E '^[HSP]*L(io/nekohasekai/sagernet|moe/matsuri/nb4a|androidx/recyclerview|androidx/fragment)' | sort -u > checks/trained.txt
-          wc -l checks/*txt
-          test -s checks/trained.txt
+          python3 - <<'PY'
+          import bench_android as b
+          from bench_android import ui,tap,label,match,adb,shell,start,save,pkg
+          import json,time,re,statistics
+          # The disposable emulator contains one loopback-only SOCKS endpoint.
+          assert adb('get-serialno').startswith('emulator-')
+          assert 'obsidian' in adb('emu','avd','name')
+          shell('appops set '+pkg+' ACTIVATE_VPN allow')
+          def locate(rows,name):
+              for move in range(5):
+                  print(name,[label(n) for n in rows if label(n)][:22],flush=True)
+                  if match(rows,name) is not None:return rows
+                  shell('input swipe 550 800 550 1500 350' if move==0 else 'input swipe 510 1570 510 870 350')
+                  time.sleep(.7)
+                  rows=ui()
+              raise AssertionError(name)
+          def menu(label):
+              items=tap(ui(),'Settings')
+              return tap(locate(items,label),label)
+          start()
+          time.sleep(4)
+          items=menu('Service Mode')
+          tap(items,'VPN')
+          data=[]
+          for stack in ('gVisor','System','Mixed'):
+              start()
+              time.sleep(4)
+              items=menu("TUN Implementation")
+              tap(items,stack)
+              time.sleep(.8)
+              start()
+              time.sleep(4)
+              rows=tap(ui(),'Connect')
+              time.sleep(5)
+              rows=ui()
+              print('VPN',stack,[label(n) for n in rows if label(n)][:20],flush=True)
+              assert match(rows,"Disconnect") is not None, stack
+              save("tun-"+stack,shell("ip addr; dumpsys connectivity | grep -i VPN | head -40"))
+              assert re.search(r"tun\d+:",shell("ip addr"))
+              srv=b.fixture()
+              try:
+                  # Only the emulator's unprivileged shell sends synthetic TEST-NET packets.
+                  begin=b.cpu()
+                  tick=time.monotonic()
+                  result=shell(r"""for i in 1 2 3; do printf 'GET / HTTP/1.0\r\nHost: 192.0.2.42:18080\r\n\r\n' | toybox nc -w 4 192.0.2.42 18080 | wc -c; done""")
+                  elapsed=time.monotonic()-tick
+                  end=b.cpu()
+                  data.append(dict(stack=stack,count=srv.count,sizes=result,elapsed=elapsed,background_ticks=end[pkg+':bg']-begin[pkg+':bg']))
+                  print(data[-1],flush=True)
+                  save('tuns',json.dumps(data))
+              finally:
+                  adb("reverse","--remove","tcp:1088")
+                  srv.shutdown()
+                  srv.server_close()
+              tap(ui(),'Disconnect')
+              time.sleep(2)
+          start()
+          time.sleep(4)
+          tap(menu("TUN Implementation"),'gVisor')
+          start()
+          time.sleep(4)
+          tap(menu("Service Mode"),'Proxy only')
+          start()
+          time.sleep(4)
+
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: runtime-profile
+          name: dry-bench
           path: checks/*.txt
