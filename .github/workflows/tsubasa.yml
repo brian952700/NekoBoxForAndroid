@@ -45,10 +45,10 @@ jobs:
           }
           check_release SagerNet/sing-box v1.14.13
           check_release XTLS/Xray-core v26.12.31
-          check_release AFK-in-RL/yamabiko v314.72
+          check_release AFK-in-RL/yamabiko v314.75
           test "$failed" = 0
           grep -F -- '--branch v1.14.13 ' buildScript/lib/core/get_source.sh
-          grep -F '/tags/v314.72 ' yamabiko.sh
+          grep -F '/tags/v314.75 ' yamabiko.sh
       - name: Build and validate ARM64 Yamabiko
         run: |
           # Keep the package identity stable and advance the Android version on each run.
