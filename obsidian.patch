@@ -6354,7 +6354,7 @@ index 6e3a39e..6f90c80 100644
 +    })
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
-index 5a2a20d..ef3effe 100644
+index 5a2a20d..493564b 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/LiquidHome.kt
 @@ -8,17 +8,16 @@ import android.text.TextUtils
@@ -6547,7 +6547,14 @@ index 5a2a20d..ef3effe 100644
      }
      navigation.setCheckedItem(page)
      val visible=page!=R.id.nav_liquid && (page==R.id.nav_configuration || DataStore.showBottomBar)
-@@ -112,7 +175,11 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+@@ -106,13 +169,17 @@ internal fun MainActivity.updateLiquidControls(page:Int) {
+         binding.stats.changeState(DataStore.serviceState)
+     }else{
+         binding.fab.hide()
+-        binding.fabProgress.hide()
++        binding.fab.hideProgress()
+     }
+ }
  
  class LiquidHome : ToolbarFragment() {
      private val host get()=requireActivity() as MainActivity
@@ -7539,7 +7546,7 @@ index f1e9a80..7530bca 100644
 \ No newline at end of file
 +}
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
-index a54a941..3e07337 100644
+index a54a941..ca9dfe5 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/ui/MainActivity.kt
 @@ -59,7 +59,10 @@ class MainActivity : ThemedActivity(),
@@ -7681,9 +7688,10 @@ index a54a941..3e07337 100644
 -
 -        binding.fab.changeState(state, DataStore.serviceState, animate)
 +        val motion = android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled()
-+        binding.fab.changeState(state, previous, animate && motion)
++        binding.fab.changeState(state, previous, animate && motion && binding.stats.allowShow)
          binding.stats.changeState(state)
-         if (liquidPage == R.id.nav_liquid) binding.fabProgress.hide()
+-        if (liquidPage == R.id.nav_liquid) binding.fabProgress.hide()
++        if (!binding.stats.allowShow) binding.fab.hideProgress()
 +        if (!state.connected) session = null
 +        if (state.connected && !previous.connected) Library.recent(this, DataStore.selectedProxy)
          dashboard?.renderState(state)
@@ -9548,7 +9556,7 @@ index d9da726..21b3c1c 100644
                  val link = it.text
                  if (link.isBlank()) {
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt b/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
-index b86659e..e344bbb 100644
+index b86659e..4f52db8 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
 +++ b/app/src/main/java/io/nekohasekai/sagernet/widget/ServiceButton.kt
 @@ -1,6 +1,7 @@
@@ -9559,15 +9567,104 @@ index b86659e..e344bbb 100644
  import android.graphics.drawable.Drawable
  import android.os.Build
  import android.util.AttributeSet
-@@ -62,7 +63,7 @@ class ServiceButton @JvmOverloads constructor(
-     private val iconConnecting by lazy {
-         AnimatedState(R.drawable.ic_service_connecting) {
-             hideProgress()
+@@ -40,10 +41,7 @@ class ServiceButton @JvmOverloads constructor(
+         }
+     }
+ 
+-    private inner class AnimatedState(
+-        @DrawableRes resId: Int,
+-        private val onStart: BaseProgressIndicator<*>.() -> Unit = { hideProgress() }
+-    ) {
++    private inner class AnimatedState(@DrawableRes resId: Int) {
+         val icon: AnimatedVectorDrawableCompat =
+             AnimatedVectorDrawableCompat.create(context, resId)!!.apply {
+                 registerAnimationCallback(this@ServiceButton.callback)
+@@ -52,29 +50,14 @@ class ServiceButton @JvmOverloads constructor(
+         fun start() {
+             setImageDrawable(icon)
+             icon.start()
+-            progress.onStart()
+         }
+ 
+         fun stop() = icon.stop()
+     }
+ 
+     private val iconStopped by lazy { AnimatedState(R.drawable.ic_service_stopped) }
+-    private val iconConnecting by lazy {
+-        AnimatedState(R.drawable.ic_service_connecting) {
+-            hideProgress()
 -            delayedAnimation = (context as LifecycleOwner).lifecycleScope.launchWhenStarted {
-+            delayedAnimation = (context.hostActivity() as? LifecycleOwner)?.lifecycleScope?.launchWhenStarted {
-                 delay(context.resources.getInteger(android.R.integer.config_mediumAnimTime) + 1000L)
-                 isIndeterminate = true
-                 show()
+-                delay(context.resources.getInteger(android.R.integer.config_mediumAnimTime) + 1000L)
+-                isIndeterminate = true
+-                show()
+-            }
+-        }
+-    }
+-    private val iconConnected by lazy {
+-        AnimatedState(R.drawable.ic_service_connected) {
+-            delayedAnimation?.cancel()
+-            setProgressCompat(1, true)
+-        }
+-    }
++    private val iconConnecting by lazy { AnimatedState(R.drawable.ic_service_connecting) }
++    private val iconConnected by lazy { AnimatedState(R.drawable.ic_service_connected) }
+     private val iconStopping by lazy { AnimatedState(R.drawable.ic_service_stopping) }
+     private val animationQueue = ArrayDeque<AnimatedState>()
+ 
+@@ -93,8 +76,9 @@ class ServiceButton @JvmOverloads constructor(
+         if (!canceled) progress.hide()
+     }
+ 
+-    private fun hideProgress() {
++    fun hideProgress() {
+         delayedAnimation?.cancel()
++        delayedAnimation = null
+         progress.hide()
+     }
+ 
+@@ -108,6 +92,24 @@ class ServiceButton @JvmOverloads constructor(
+     }
+ 
+     fun changeState(state: BaseService.State, previousState: BaseService.State, animate: Boolean) {
++        // A hidden FAB may never finish playing its vector animation. Drive the
++        // separate progress overlay from service callbacks, never the icon queue.
++        delayedAnimation?.cancel()
++        delayedAnimation = null
++        if (state == BaseService.State.Connected && isShown && progress.isShown) {
++            progress.setProgressCompat(1, true)
++        } else {
++            progress.hide()
++            if (state == BaseService.State.Connecting && isShown) {
++                delayedAnimation = (context.hostActivity() as? LifecycleOwner)?.lifecycleScope?.launchWhenStarted {
++                    delay(resources.getInteger(android.R.integer.config_mediumAnimTime) + 1000L)
++                    if (isShown) {
++                        progress.isIndeterminate = true
++                        progress.show()
++                    }
++                }
++            }
++        }
+         when (state) {
+             BaseService.State.Connecting -> changeState(iconConnecting, animate)
+             BaseService.State.Connected -> changeState(iconConnected, animate)
+@@ -135,14 +137,15 @@ class ServiceButton @JvmOverloads constructor(
+                     a == iconConnecting && b == iconStopped ||
+                     a == iconConnected && b == iconStopping ||
+                     a == iconStopping && b == iconConnected
+-        if (animate) {
++        if (animate && isShown) {
+             if (animationQueue.size < 2 || !counters(animationQueue.last, icon)) {
+                 animationQueue.add(icon)
+                 if (animationQueue.size == 1) icon.start()
+             } else animationQueue.removeLast()
+         } else {
+-            animationQueue.peekFirst()?.stop()
++            val previous = animationQueue.peekFirst()
+             animationQueue.clear()
++            previous?.stop()
+             icon.start()    // force ensureAnimatorSet to be called so that stop() will work
+             icon.stop()
+         }
 diff --git a/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt b/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt
 index 2116c23..5613e24 100644
 --- a/app/src/main/java/io/nekohasekai/sagernet/widget/StatsBar.kt
