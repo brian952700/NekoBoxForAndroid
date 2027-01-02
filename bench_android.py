@@ -133,14 +133,21 @@ def active(phase):
         try:
             import socket
             with socket.create_connection(('127.0.0.1',int(port)),timeout=15) as conn:
+                def read_exact(size):
+                    buf=bytearray()
+                    while len(buf)<size:
+                        chunk=conn.recv(size-len(buf))
+                        if not chunk:raise EOFError((len(buf),size))
+                        buf.extend(chunk)
+                    return buf
                 conn.sendall(b"\x05\x01\x00")
-                assert conn.recv(2,socket.MSG_WAITALL)==b"\x05\x00"
+                assert read_exact(2)==b"\x05\x00"
                 conn.sendall(b'\x05\x01\x00\x01'+socket.inet_aton('192.0.2.42')+(18080).to_bytes(2,'big'))
-                header=conn.recv(4,socket.MSG_WAITALL)
+                header=read_exact(4)
                 assert header[:2]==b'\x05\x00',header
-                conn.recv({1:4,4:16}[header[3]]+2,socket.MSG_WAITALL)
+                read_exact({1:4,4:16}[header[3]]+2)
                 conn.sendall(b'GET / HTTP/1.0\r\nHost: 192.0.2.42:18080\r\n\r\n')
-                data=conn.recv(262144,socket.MSG_WAITALL)
+                data=read_exact(262144)
                 assert data==b'z'*262144, (len(data),srv.count)
         finally:
             adb('forward','--remove','tcp:'+port)
@@ -163,6 +170,9 @@ def check_totals(phase):
     with snapshot() as conn:
         val=conn.execute('select tx,rx from proxy_entities order by id limit 1').fetchone()
         save('totals-'+phase,json.dumps(val))
+        if phase=="after":
+            prev=json.loads(Path('checks/totals-before.txt').read_text())
+            assert val[1]-prev[1]>=262144,(prev,val)
         print('persisted',phase,val,flush=True)
         assert val[1]>=262144, val
     start()
