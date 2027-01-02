@@ -64,3 +64,6 @@ fi
 test "$(wc -c < "$tmp/page")" = 262144
 grep -Fq 'the page behind the exit.' "$tmp/page"
 echo 'Yamabiko loopback SOCKS5 + Tsubasa transfer OK (256 KiB)'
+kill "$client" 2>/dev/null || true
+wait "$client" || true
+python3 "$root/measure.py" "$tmp/verify-yamabiko" -config "$tmp/probe.toml"
